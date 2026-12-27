@@ -1,6 +1,15 @@
 import { NextResponse, type NextRequest } from "next/server";
 
-const protectedRoutes = ["/dashboard", "/projects", "/tasks", "/deadlines", "/settings", "/profile"];
+const protectedRoutes = [
+  "/dashboard",
+  "/projects",
+  "/tasks",
+  "/deadlines",
+  "/employees",
+  "/access-control",
+  "/settings",
+  "/profile",
+];
 const accessCookie = "taskflow_access";
 const legacyCookie = "token";
 
@@ -25,6 +34,8 @@ export const config = {
     "/projects/:path*",
     "/tasks/:path*",
     "/deadlines/:path*",
+    "/employees/:path*",
+    "/access-control/:path*",
     "/settings/:path*",
     "/profile/:path*",
   ],

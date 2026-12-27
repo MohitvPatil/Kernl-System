@@ -1,57 +1,60 @@
 import { NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
+import { apiError } from "@/lib/api";
+import {
+  auditRepo,
+  invitesRepo,
+  projectMembersRepo,
+  usersRepo,
+} from "@/lib/db/repositories";
 
 export async function POST(req: Request) {
   try {
     const { token } = await req.json();
-
     if (!token) {
-      return NextResponse.json({ message: "Token is required" }, { status: 400 });
+      return apiError("Token is required", 400);
     }
 
-    const invite = await prisma.projectInvite.findUnique({
-      where: { token },
-    });
-
-    if (!invite || invite.accepted || invite.expiresAt < new Date()) {
-      return NextResponse.json({ message: "Invalid or expired invite" }, { status: 400 });
+    const invite = await invitesRepo.findByToken(String(token));
+    if (!invite || invite.accepted || new Date(invite.expiresAt).getTime() < Date.now()) {
+      return apiError("Invalid or expired invite", 400);
     }
 
-    // In this sample app, we'll check the User table.
-    // If the user doesn't exist, they need to sign up first.
-    const user = await prisma.user.findUnique({
-      where: { email: invite.email },
-    });
-
+    const user = await usersRepo.findByEmail(invite.email);
     if (!user) {
-      return NextResponse.json({ 
-        message: "User not found. Please register with this email first.",
-        email: invite.email 
-      }, { status: 404 });
+      return NextResponse.json(
+        {
+          message: "User not found. Please register with your Employee ID and email first.",
+          email: invite.email,
+        },
+        { status: 404 }
+      );
     }
 
-    // Create the membership
-    await prisma.projectMember.create({
-      data: {
-        userId: user.id,
-        projectId: invite.projectId,
-        role: invite.role,
-        position: invite.position,
-      },
-    });
+    if (invite.projectId) {
+      await projectMembersRepo.upsert(
+        invite.projectId,
+        user.id,
+        invite.role,
+        invite.position
+      );
+    }
 
-    // Mark invite as accepted
-    await prisma.projectInvite.update({
-      where: { id: invite.id },
-      data: { accepted: true },
+    await invitesRepo.markAccepted(invite.id);
+
+    await auditRepo.log({
+      action: "INVITE_ACCEPTED",
+      entity: "INVITE",
+      entityId: invite.id,
+      departmentCode: invite.departmentCode,
+      metadata: { email: invite.email, projectId: invite.projectId },
+      userId: user.id,
+      actorName: user.name,
+      actorRole: user.systemRole,
     });
 
     return NextResponse.json({ message: "Invite accepted successfully" });
-  } catch (error: any) {
+  } catch (error) {
     console.error("Accept invite error:", error);
-    return NextResponse.json(
-      { message: "Failed to accept invite", error: error.message },
-      { status: 500 }
-    );
+    return apiError("Failed to accept invite", 500);
   }
 }

@@ -4,6 +4,7 @@ import { useState } from "react";
 import toast from "react-hot-toast";
 import Modal from "@/components/ui/Modal";
 import { inviteEmployee } from "@/services/teamService";
+import { ALL_ROLES, ROLE_META } from "@/lib/rbac";
 
 interface InviteEmployeeModalProps {
   isOpen: boolean;
@@ -17,7 +18,7 @@ export default function InviteEmployeeModal({
   projectId,
 }: InviteEmployeeModalProps) {
   const [email, setEmail] = useState("");
-  const [role, setRole] = useState("MEMBER");
+  const [role, setRole] = useState("JUNIOR");
   const [position, setPosition] = useState("");
   const [loading, setLoading] = useState(false);
 
@@ -31,12 +32,15 @@ export default function InviteEmployeeModal({
     setLoading(true);
     try {
       await inviteEmployee(email, projectId, role, position);
-      toast.success("Invitation sent successfully");
+      toast.success("Invitation recorded successfully");
       setEmail("");
       setPosition("");
       onClose();
-    } catch (error: any) {
-      toast.error(error.response?.data?.message || "Failed to invite employee");
+    } catch (error: unknown) {
+      const msg =
+        (error as { response?: { data?: { message?: string } } })?.response?.data
+          ?.message || "Failed to invite employee";
+      toast.error(msg);
     } finally {
       setLoading(false);
     }
@@ -46,21 +50,21 @@ export default function InviteEmployeeModal({
     <Modal isOpen={isOpen} onClose={onClose}>
       <div className="p-1">
         <h2 className="mb-1 text-xl font-bold text-gray-900 dark:text-white">
-          Invite to Project
+          Invite to Team
         </h2>
         <p className="mb-6 text-sm text-gray-500 dark:text-gray-400">
-          Send an email invitation to join this project.
+          Send an invitation linked to a corporate role and position.
         </p>
 
         <form onSubmit={handleInvite} className="space-y-4">
           <div>
-            <label className="block text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400 mb-1.5">
+            <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">
               Email Address
             </label>
             <input
               type="email"
-              placeholder="employee@company.com"
-              className="w-full rounded-xl border border-gray-200 dark:border-gray-800 dark:bg-gray-900 dark:text-white p-3 text-sm outline-none focus:border-gray-800 dark:focus:border-gray-500 transition-colors"
+              placeholder="employee@kernl.local"
+              className="w-full rounded-xl border border-gray-200 p-3 text-sm outline-none transition-colors focus:border-gray-800 dark:border-gray-800 dark:bg-gray-900 dark:text-white dark:focus:border-gray-500"
               onChange={(e) => setEmail(e.target.value)}
               value={email}
               required
@@ -69,37 +73,39 @@ export default function InviteEmployeeModal({
 
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400 mb-1.5">
-                Initial Position
+              <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">
+                Position
               </label>
               <input
                 type="text"
-                placeholder="e.g. Designer"
-                className="w-full rounded-xl border border-gray-200 dark:border-gray-800 dark:bg-gray-900 dark:text-white p-3 text-sm outline-none focus:border-gray-800 dark:focus:border-gray-500 transition-colors"
+                placeholder="e.g. Junior Engineer"
+                className="w-full rounded-xl border border-gray-200 p-3 text-sm outline-none transition-colors focus:border-gray-800 dark:border-gray-800 dark:bg-gray-900 dark:text-white dark:focus:border-gray-500"
                 onChange={(e) => setPosition(e.target.value)}
                 value={position}
                 required
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400 mb-1.5">
-                Initial Role
+              <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">
+                Access Level
               </label>
               <select
-                className="w-full rounded-xl border border-gray-200 dark:border-gray-800 dark:bg-gray-900 dark:text-white p-3 text-sm outline-none focus:border-gray-800 dark:focus:border-gray-500 transition-colors appearance-none"
+                className="w-full appearance-none rounded-xl border border-gray-200 p-3 text-sm outline-none transition-colors focus:border-gray-800 dark:border-gray-800 dark:bg-gray-900 dark:text-white dark:focus:border-gray-500"
                 value={role}
                 onChange={(e) => setRole(e.target.value)}
               >
-                <option value="MEMBER">Member</option>
-                <option value="MANAGER">Manager</option>
-                <option value="ADMIN">Admin</option>
+                {ALL_ROLES.map((r) => (
+                  <option key={r} value={r}>
+                    {ROLE_META[r].label}
+                  </option>
+                ))}
               </select>
             </div>
           </div>
 
           <button
             disabled={loading}
-            className="w-full mt-2 rounded-xl bg-gray-900 dark:bg-white dark:text-gray-900 py-3.5 text-sm font-bold text-white hover:bg-gray-800 dark:hover:bg-gray-100 transition-all disabled:opacity-50 shadow-lg shadow-gray-200 dark:shadow-none"
+            className="mt-2 w-full rounded-xl bg-gray-900 py-3.5 text-sm font-bold text-white shadow-lg shadow-gray-200 transition-all hover:bg-gray-800 disabled:opacity-50 dark:bg-white dark:text-gray-900 dark:shadow-none dark:hover:bg-gray-100"
           >
             {loading ? "Sending..." : "Send Invitation"}
           </button>

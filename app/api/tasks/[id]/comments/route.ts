@@ -1,45 +1,79 @@
 import { NextResponse } from "next/server";
 import { apiError, handleApiError, isApiResponse, requireUser } from "@/lib/api";
-import { createSampleId, sampleComments, sampleTasks } from "@/lib/sample-data";
+import {
+  commentsRepo,
+  projectMembersRepo,
+  projectsRepo,
+  tasksRepo,
+  usersRepo,
+} from "@/lib/db/repositories";
+import { canViewProject } from "@/lib/rbac";
 import { commentSchema } from "@/lib/validations";
 
 type Ctx = { params: Promise<{ id: string }> };
 
 export async function GET(_req: Request, ctx: Ctx) {
-  const user = await requireUser();
-  if (isApiResponse(user)) return user;
-  const { id } = await ctx.params;
+  const actor = await requireUser();
+  if (isApiResponse(actor)) return actor;
 
-  const task = sampleTasks.find((item) => item.id === id);
+  const { id } = await ctx.params;
+  const task = await tasksRepo.findById(id);
   if (!task) return apiError("Task not found", 404);
 
-  const comments = sampleComments.filter((comment) => comment.taskId === id);
+  const [comments, users] = await Promise.all([
+    commentsRepo.listByTask(id),
+    usersRepo.listAll(),
+  ]);
+  const userMap = new Map(users.map((u) => [u.id, u]));
 
-  return NextResponse.json(comments);
+  return NextResponse.json(
+    comments.map((c) => ({
+      ...c,
+      user: userMap.get(c.userId)
+        ? {
+            id: c.userId,
+            name: userMap.get(c.userId)!.name,
+            imageUrl: userMap.get(c.userId)!.imageUrl,
+          }
+        : null,
+    }))
+  );
 }
 
 export async function POST(req: Request, ctx: Ctx) {
   try {
-    const user = await requireUser();
-    if (isApiResponse(user)) return user;
-    const { id } = await ctx.params;
+    const actor = await requireUser();
+    if (isApiResponse(actor)) return actor;
 
-    const task = sampleTasks.find((item) => item.id === id);
+    const { id } = await ctx.params;
+    const task = await tasksRepo.findById(id);
     if (!task) return apiError("Task not found", 404);
 
+    const project = await projectsRepo.findById(task.projectId);
+    const members = project ? await projectMembersRepo.listByProject(project.id) : [];
+
+    if (
+      project &&
+      !canViewProject(actor, project, members.map((m) => m.userId)) &&
+      task.assignedToId !== actor.id
+    ) {
+      return apiError("Forbidden", 403);
+    }
+
     const body = commentSchema.parse(await req.json());
-    const comment = {
-      id: createSampleId("comment"),
+    const comment = await commentsRepo.create({
       body: body.body,
       taskId: id,
-      userId: user.id,
-      deletedAt: null,
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-      user: { id: user.id, name: user.name, imageUrl: null },
-    };
+      userId: actor.id,
+    });
 
-    return NextResponse.json(comment, { status: 201 });
+    return NextResponse.json(
+      {
+        ...comment,
+        user: { id: actor.id, name: actor.name, imageUrl: actor.imageUrl },
+      },
+      { status: 201 }
+    );
   } catch (error) {
     return handleApiError(error);
   }

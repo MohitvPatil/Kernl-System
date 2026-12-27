@@ -1,7 +1,13 @@
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
-import { authCookies, generateToken, verifyRefreshToken } from "@/lib/auth";
-import { sampleUser, toPublicUser } from "@/lib/sample-data";
+import {
+  authCookies,
+  generateToken,
+  hashToken,
+  toPublicUser,
+  verifyRefreshToken,
+} from "@/lib/auth";
+import { refreshTokensRepo, usersRepo } from "@/lib/db/repositories";
 
 export async function POST() {
   const cookieStore = await cookies();
@@ -12,19 +18,25 @@ export async function POST() {
 
   try {
     const payload = verifyRefreshToken(refreshToken);
-    if (payload.userId !== sampleUser.id) {
+    const stored = await refreshTokensRepo.findValid(hashToken(refreshToken));
+    if (!stored || stored.userId !== payload.userId) {
       return NextResponse.json({ message: "Refresh token invalid" }, { status: 401 });
     }
 
+    const user = await usersRepo.findById(payload.userId);
+    if (!user || user.deletedAt || user.status !== "ACTIVE") {
+      return NextResponse.json({ message: "User inactive" }, { status: 401 });
+    }
+
     const response = NextResponse.json({
-      user: toPublicUser(),
+      user: toPublicUser(user),
     });
-    response.cookies.set(authCookies.access, generateToken(sampleUser.id, sampleUser.role), {
+    response.cookies.set(authCookies.access, generateToken(user.id, user.systemRole), {
       httpOnly: true,
       secure: process.env.NODE_ENV === "production",
-      sameSite: "strict",
+      sameSite: "lax",
       path: "/",
-      maxAge: 15 * 60,
+      maxAge: 7 * 24 * 60 * 60,
     });
     return response;
   } catch {

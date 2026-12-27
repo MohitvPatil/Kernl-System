@@ -1,32 +1,180 @@
+import bcrypt from "bcryptjs";
 import { NextResponse } from "next/server";
-import { sampleTeamMembers } from "@/lib/sample-data";
-import { extendedEmployees, EmployeeFullDetail } from "@/lib/employees-data";
+import {
+  apiError,
+  handleApiError,
+  isApiResponse,
+  requirePermission,
+  requireUser,
+} from "@/lib/api";
+import {
+  auditRepo,
+  departmentsRepo,
+  projectMembersRepo,
+  projectsRepo,
+  usersRepo,
+} from "@/lib/db/repositories";
+import type { EmployeeView } from "@/lib/org-types";
+import {
+  canViewSensitiveEmployeeData,
+  controlsDepartment,
+  getAssignableRoles,
+  getRoleRank,
+  isGlobalController,
+} from "@/lib/rbac";
+import { employeeCreateSchema } from "@/lib/validations";
 
-export async function GET() {
-  // Simulate database delay
-  await new Promise((resolve) => setTimeout(resolve, 300));
+export async function GET(req: Request) {
+  const actor = await requireUser();
+  if (isApiResponse(actor)) return actor;
 
-  // Merge Primary (sampleTeamMembers) and Secondary (extendedEmployees) data
-  const combinedData: EmployeeFullDetail[] = sampleTeamMembers.map((primary) => {
-    const secondary = extendedEmployees.find((e) => e.id === primary.id);
-    
-    return {
-      id: primary.id,
-      employeeId: primary.employeeId,
-      name: primary.name,
-      email: primary.email,
-      role: primary.role,
-      position: primary.position,
-      department: primary.department,
-      // Fallback to default values if secondary data is missing
-      phone: secondary?.phone || "+91 00000 00000",
-      joinedDate: secondary?.joinedDate || new Date().toISOString(),
-      salary: secondary?.salary || "₹0",
-      address: secondary?.address || "Address not available",
-      projects: secondary?.projects || [],
-      imageUrl: primary.imageUrl || secondary?.imageUrl || null,
-    };
-  });
+  const { searchParams } = new URL(req.url);
+  const deptFilter = searchParams.get("department")?.trim().toUpperCase();
+  const roleFilter = searchParams.get("role")?.trim().toUpperCase();
 
-  return NextResponse.json(combinedData);
+  const [users, departments, projects, members] = await Promise.all([
+    usersRepo.listAll(),
+    departmentsRepo.list(),
+    projectsRepo.list(),
+    projectMembersRepo.listAll(),
+  ]);
+
+  const deptMap = new Map(departments.map((d) => [d.code, d.name]));
+  const projectMap = new Map(projects.map((p) => [p.id, p.title]));
+
+  const result: EmployeeView[] = users
+    .filter((u) => u.status !== "OFFBOARDED")
+    .filter((u) => (deptFilter ? u.departmentCode.toUpperCase() === deptFilter : true))
+    .filter((u) => (roleFilter ? u.systemRole.toUpperCase() === roleFilter : true))
+    .map((u) => {
+      const canSeeSensitive = canViewSensitiveEmployeeData(actor, u);
+      const userProjects = members
+        .filter((m) => m.userId === u.id)
+        .map((m) => projectMap.get(m.projectId))
+        .filter((t): t is string => Boolean(t));
+
+      return {
+        id: u.id,
+        employeeId: u.employeeId,
+        name: u.name,
+        email: u.email,
+        systemRole: u.systemRole,
+        role: u.systemRole,
+        departmentCode: u.departmentCode,
+        department: deptMap.get(u.departmentCode) ?? u.departmentCode,
+        managedDepartments: u.managedDepartments,
+        position: u.position,
+        availability: u.availability,
+        status: u.status,
+        reportsToId: u.reportsToId,
+        phone: canSeeSensitive ? u.phone : null,
+        joinedDate: u.joinedDate,
+        salary: canSeeSensitive ? u.salary : null,
+        address: canSeeSensitive ? u.address : null,
+        sensitiveRestricted: !canSeeSensitive,
+        projects: userProjects,
+        imageUrl: u.imageUrl,
+      };
+    });
+
+  return NextResponse.json(result);
+}
+
+export async function POST(req: Request) {
+  try {
+    const actor = await requirePermission("employees:create");
+    if (isApiResponse(actor)) return actor;
+
+    const body = employeeCreateSchema.parse(await req.json());
+    const deptCode = body.departmentCode.toUpperCase();
+    const dept = await departmentsRepo.findByCode(deptCode);
+    if (!dept) {
+      return apiError(`Unknown department '${deptCode}'`, 400);
+    }
+
+    const isHRProvisioner =
+      actor.departmentCode === "HR" && getRoleRank(actor.systemRole) >= getRoleRank("SENIOR");
+
+    if (!isGlobalController(actor) && !controlsDepartment(actor, deptCode) && !isHRProvisioner) {
+      return apiError(
+        `Forbidden: you do not have authority to provision employees in ${deptCode}`,
+        403
+      );
+    }
+
+    const assignableRoles = getAssignableRoles(actor);
+    if (!assignableRoles.includes(body.systemRole)) {
+      return apiError(
+        `Forbidden: your role (${actor.systemRole}) cannot assign role '${body.systemRole}'`,
+        403
+      );
+    }
+
+    const managedDepts = isGlobalController(actor)
+      ? body.systemRole === "ADMIN" || body.systemRole === "CEO"
+        ? ["*"]
+        : body.systemRole === "CXO"
+          ? body.managedDepartments.length
+            ? body.managedDepartments
+            : [deptCode]
+          : []
+      : [];
+
+    const passwordHash = body.password ? await bcrypt.hash(body.password, 10) : null;
+    const status = passwordHash ? body.status : "INVITED";
+
+    const created = await usersRepo.create({
+      employeeId: body.employeeId,
+      name: body.name,
+      email: body.email,
+      passwordHash,
+      imageUrl: null,
+      systemRole: body.systemRole,
+      departmentCode: deptCode,
+      managedDepartments: managedDepts,
+      position: body.position,
+      availability: body.availability,
+      phone: body.phone,
+      address: body.address,
+      salary: body.salary,
+      joinedDate: body.joinedDate || new Date().toISOString().slice(0, 10),
+      reportsToId: body.reportsToId,
+      status,
+      emailVerifiedAt: passwordHash ? new Date().toISOString() : null,
+    });
+
+    await auditRepo.log({
+      action: "EMPLOYEE_PROVISIONED",
+      entity: "USER",
+      entityId: created.id,
+      departmentCode: created.departmentCode,
+      metadata: {
+        employeeId: created.employeeId,
+        systemRole: created.systemRole,
+        status: created.status,
+      },
+      userId: actor.id,
+      actorName: actor.name,
+      actorRole: actor.systemRole,
+    });
+
+    return NextResponse.json(
+      {
+        id: created.id,
+        employeeId: created.employeeId,
+        name: created.name,
+        email: created.email,
+        systemRole: created.systemRole,
+        role: created.systemRole,
+        departmentCode: created.departmentCode,
+        department: dept.name,
+        managedDepartments: created.managedDepartments,
+        position: created.position,
+        status: created.status,
+      },
+      { status: 201 }
+    );
+  } catch (error) {
+    return handleApiError(error);
+  }
 }

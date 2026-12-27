@@ -1,65 +1,81 @@
+import bcrypt from "bcryptjs";
 import { NextResponse } from "next/server";
 import { handleApiError } from "@/lib/api";
-import { authCookies, createRefreshSession, generateToken } from "@/lib/auth";
-import { sampleUser, toPublicUser, sampleTeamMembers } from "@/lib/sample-data";
-import { extendedEmployees } from "@/lib/employees-data";
+import {
+  authCookies,
+  createRefreshSession,
+  generateToken,
+  toPublicUser,
+} from "@/lib/auth";
+import { auditRepo, invitesRepo, usersRepo } from "@/lib/db/repositories";
 import { registerSchema } from "@/lib/validations";
 
 export async function POST(req: Request) {
   try {
     const body = registerSchema.parse(await req.json());
+    const normalizedEmail = body.email.trim().toLowerCase();
+    const employee = await usersRepo.findByEmployeeId(body.employeeId);
 
-    // ── Step 1: Validate Employee ID against the employee database ──────────
-    const employeeRecord = extendedEmployees.find(
-      (e) => e.employeeId === body.employeeId
-    );
-    const teamMember = sampleTeamMembers.find(
-      (m) => m.employeeId === body.employeeId
-    );
-
-    if (!employeeRecord || !teamMember) {
+    if (!employee) {
       return NextResponse.json(
-        { message: "Invalid Employee ID. Please use the ID provided by your company." },
+        {
+          message:
+            "Invalid Employee ID. Ask HR, your Department CXO, or System Admin to provision your Employee ID first.",
+        },
         { status: 400 }
       );
     }
 
-    // ── Step 2: Verify the email matches the employee's registered company email ──
-    if (teamMember.email !== body.email) {
+    if (employee.email.toLowerCase() !== normalizedEmail) {
       return NextResponse.json(
-        { message: "Email does not match the company email for this Employee ID." },
+        { message: "Email does not match the company email registered for this Employee ID." },
         { status: 400 }
       );
     }
 
-    // ── Step 3: Auto-populate name from employee database (no manager input needed) ──
-    const autoName = teamMember.name; // Name is fetched directly from the employee DB
+    if (employee.status === "ACTIVE" && employee.passwordHash) {
+      return NextResponse.json(
+        { message: "Account is already activated. Please sign in with your password." },
+        { status: 409 }
+      );
+    }
 
-    // ── Step 4: Build the user record ──────────────────────────────────────────
-    const user = toPublicUser({
-      ...sampleUser,
-      id: teamMember.id,
-      employeeId: body.employeeId,
-      name: autoName,
-      email: body.email,
-      role: teamMember.role,
+    const passwordHash = await bcrypt.hash(body.password, 10);
+    const updated = await usersRepo.update(employee.id, {
+      passwordHash,
+      status: "ACTIVE",
+      emailVerifiedAt: new Date().toISOString(),
     });
 
-    // ── Step 5: Generate auth tokens ──────────────────────────────────────────
-    const accessToken = generateToken(teamMember.id, teamMember.role);
-    const refreshToken = await createRefreshSession(teamMember.id);
+    if (!updated) {
+      return NextResponse.json({ message: "Failed to activate employee account" }, { status: 500 });
+    }
 
-    // ── Step 6: Return user + mark invite as accepted (sample mode) ───────────
-    // In production: prisma.projectInvite.updateMany({ where: { email }, data: { accepted: true } })
+    const invites = await invitesRepo.list();
+    for (const inv of invites) {
+      if (inv.email.toLowerCase() === normalizedEmail && !inv.accepted) {
+        await invitesRepo.markAccepted(inv.id);
+      }
+    }
+
+    await auditRepo.log({
+      action: "USER_ACTIVATED",
+      entity: "USER",
+      entityId: updated.id,
+      departmentCode: updated.departmentCode,
+      metadata: { employeeId: updated.employeeId, systemRole: updated.systemRole },
+      userId: updated.id,
+      actorName: updated.name,
+      actorRole: updated.systemRole,
+    });
+
+    const accessToken = generateToken(updated.id, updated.systemRole);
+    const refreshToken = await createRefreshSession(updated.id);
+
     const response = NextResponse.json(
       {
-        user,
-        message: `Welcome ${autoName}! Your employee profile has been automatically linked.`,
-        // In production this would trigger a notification to the manager
-        notification: {
-          type: "INVITE_ACCEPTED",
-          message: `${autoName} (${body.employeeId}) has accepted the invite and joined the team.`,
-        },
+        user: toPublicUser(updated),
+        message: `Welcome ${updated.name}! Your corporate profile (${updated.employeeId}) is now active.`,
       },
       { status: 201 }
     );
@@ -67,14 +83,14 @@ export async function POST(req: Request) {
     response.cookies.set(authCookies.access, accessToken, {
       httpOnly: true,
       secure: process.env.NODE_ENV === "production",
-      sameSite: "strict",
+      sameSite: "lax",
       path: "/",
-      maxAge: 15 * 60,
+      maxAge: 7 * 24 * 60 * 60,
     });
     response.cookies.set(authCookies.refresh, refreshToken, {
       httpOnly: true,
       secure: process.env.NODE_ENV === "production",
-      sameSite: "strict",
+      sameSite: "lax",
       path: "/",
       maxAge: 30 * 24 * 60 * 60,
     });

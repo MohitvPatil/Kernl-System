@@ -4,37 +4,53 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import UserDropdown from "@/components/ui/UserDropdown";
 import ThemeToggle from "@/components/ui/ThemeToggle";
-import { LayoutDashboard, FolderKanban, CheckSquare, CalendarDays, Users } from "lucide-react";
+import useAuth from "@/hooks/useAuth";
+import { canAccessControlConsole } from "@/lib/rbac";
+import {
+  LayoutDashboard,
+  FolderKanban,
+  CheckSquare,
+  CalendarDays,
+  Users,
+  ShieldCheck,
+} from "lucide-react";
 
-const navLinks = [
+const baseNavLinks = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
-  { href: "/projects",  label: "Projects",  icon: FolderKanban  },
-  { href: "/tasks",     label: "Tasks",     icon: CheckSquare   },
-  { href: "/deadlines", label: "Deadlines", icon: CalendarDays  },
-  { href: "/employees", label: "Employees", icon: Users         },
+  { href: "/projects", label: "Projects", icon: FolderKanban },
+  { href: "/tasks", label: "Tasks", icon: CheckSquare },
+  { href: "/deadlines", label: "Deadlines", icon: CalendarDays },
+  { href: "/employees", label: "Employees", icon: Users },
 ];
 
 export default function Navbar() {
   const pathname = usePathname();
+  const { user } = useAuth();
+
+  const navLinks =
+    user && canAccessControlConsole(user)
+      ? [...baseNavLinks, { href: "/access-control", label: "Access Control", icon: ShieldCheck }]
+      : baseNavLinks;
 
   return (
     <header className="sticky top-0 z-40 border-b border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-950 transition-colors">
       <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3 md:px-8">
-        {/* Brand */}
         <Link
           href="/dashboard"
-          className="text-base font-bold tracking-tight text-gray-900 dark:text-white"
+          className="flex items-center gap-2 text-base font-bold tracking-tight text-gray-900 dark:text-white"
         >
-          TaskFlow
+          <span>Kernl</span>
+          <span className="rounded-md bg-gray-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-gray-600 dark:bg-gray-800 dark:text-gray-300">
+            Internal
+          </span>
         </Link>
 
-        {/* Nav links */}
         <nav className="hidden items-center gap-0.5 md:flex">
           {navLinks.map(({ href, label, icon: Icon }) => {
-            const active = pathname === href;
+            const active = pathname === href || pathname.startsWith(`${href}/`);
             return (
               <Link
-                key={label}
+                key={href}
                 href={href}
                 className={`flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
                   active
@@ -49,7 +65,6 @@ export default function Navbar() {
           })}
         </nav>
 
-        {/* Right side */}
         <div className="flex items-center gap-2">
           <ThemeToggle />
           <UserDropdown />

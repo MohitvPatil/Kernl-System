@@ -1,5 +1,16 @@
+"use client";
+
+import { useEffect, useState } from "react";
 import Table from "@/components/ui/Table";
-import { sampleTasks } from "@/lib/sample-data";
+
+interface TaskRow {
+  id: string;
+  title: string;
+  priority: string;
+  status: string;
+  dueDate: string | null;
+  project?: { id: string; title: string } | null;
+}
 
 const dateText = (value: string | null) =>
   value
@@ -11,9 +22,18 @@ const dateText = (value: string | null) =>
     : "No date";
 
 export default function TasksTable() {
-  const taskData = sampleTasks.map((task) => ({
+  const [tasks, setTasks] = useState<TaskRow[]>([]);
+
+  useEffect(() => {
+    fetch("/api/tasks")
+      .then((r) => (r.ok ? r.json() : []))
+      .then((data) => setTasks(Array.isArray(data) ? data : []))
+      .catch(() => setTasks([]));
+  }, []);
+
+  const taskData = tasks.map((task) => ({
     task: task.title,
-    project: task.project.title,
+    project: task.project?.title ?? "—",
     priority: task.priority,
     status: task.status.replace("_", " "),
     due: dateText(task.dueDate),
@@ -21,13 +41,7 @@ export default function TasksTable() {
 
   return (
     <Table
-      headers={[
-        "Task",
-        "Project",
-        "Priority",
-        "Status",
-        "Due",
-      ]}
+      headers={["Task", "Project", "Priority", "Status", "Due"]}
       data={taskData}
     />
   );

@@ -1,19 +1,15 @@
 import crypto from "crypto";
 import jwt from "jsonwebtoken";
 import { cookies } from "next/headers";
-import { sampleUser } from "@/lib/sample-data";
+import type { PublicUser, SystemRole, UserRecord } from "@/lib/org-types";
+import { getEffectivePermissions, canManage } from "@/lib/rbac";
+import { refreshTokensRepo, usersRepo } from "@/lib/db/repositories";
 
-export type SessionUser = {
-  id: string;
-  employeeId: string;
-  name: string;
-  email: string;
-  role: "ADMIN" | "MANAGER" | "MEMBER";
-};
+export type SessionUser = PublicUser;
 
 type AccessTokenPayload = {
   userId: string;
-  role: SessionUser["role"];
+  role: SystemRole;
 };
 
 const ACCESS_COOKIE = "taskflow_access";
@@ -29,7 +25,25 @@ export const authCookies = {
   legacy: LEGACY_COOKIE,
 };
 
-export function generateToken(userId: string, role: string) {
+export function toPublicUser(user: UserRecord): PublicUser {
+  return {
+    id: user.id,
+    employeeId: user.employeeId,
+    name: user.name,
+    email: user.email,
+    imageUrl: user.imageUrl,
+    systemRole: user.systemRole,
+    role: user.systemRole,
+    departmentCode: user.departmentCode,
+    managedDepartments: user.managedDepartments,
+    position: user.position,
+    availability: user.availability,
+    status: user.status,
+    permissions: getEffectivePermissions(user),
+  };
+}
+
+export function generateToken(userId: string, role: SystemRole | string) {
   return jwt.sign({ userId, role }, accessSecret(), { expiresIn: "7d" });
 }
 
@@ -50,7 +64,10 @@ export function verifyRefreshToken(token: string) {
 }
 
 export async function createRefreshSession(userId: string) {
-  return generateRefreshToken(userId);
+  const token = generateRefreshToken(userId);
+  const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
+  await refreshTokensRepo.create(hashToken(token), userId, expiresAt);
+  return token;
 }
 
 export async function getSessionUser(): Promise<SessionUser | null> {
@@ -60,13 +77,12 @@ export async function getSessionUser(): Promise<SessionUser | null> {
 
   try {
     const payload = verifyToken(token);
-    if (payload.userId !== sampleUser.id) return null;
-    return sampleUser;
+    const user = await usersRepo.findById(payload.userId);
+    if (!user || user.deletedAt || user.status !== "ACTIVE") return null;
+    return toPublicUser(user);
   } catch {
     return null;
   }
 }
 
-export function canManage(role: SessionUser["role"]) {
-  return role === "ADMIN" || role === "MANAGER";
-}
+export { canManage };

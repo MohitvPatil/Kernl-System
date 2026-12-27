@@ -1,62 +1,153 @@
 import { NextResponse } from "next/server";
 import { apiError, handleApiError, isApiResponse, requireUser } from "@/lib/api";
-import { canManage } from "@/lib/auth";
-import { sampleProjects, sampleTasks } from "@/lib/sample-data";
-import { projectSchema } from "@/lib/validations";
+import {
+  auditRepo,
+  commentsRepo,
+  projectMembersRepo,
+  projectsRepo,
+  tasksRepo,
+  usersRepo,
+} from "@/lib/db/repositories";
+import { canManageProject, canViewProject } from "@/lib/rbac";
+import { projectUpdateSchema } from "@/lib/validations";
 
 type Ctx = { params: Promise<{ id: string }> };
 
-async function requireProjectAccess(projectId: string) {
-  const user = await requireUser();
-  if (isApiResponse(user)) return user;
-
-  const project = sampleProjects.find((item) => item.id === projectId);
-  const membership = project?.members.find((member) => member.userId === user.id);
-  if (!membership) return apiError("Project not found", 404);
-  return { user, membership };
-}
-
 export async function GET(_req: Request, ctx: Ctx) {
-  const { id } = await ctx.params;
-  const access = await requireProjectAccess(id);
-  if (isApiResponse(access)) return access;
+  const actor = await requireUser();
+  if (isApiResponse(actor)) return actor;
 
-  const project = sampleProjects.find((item) => item.id === id);
+  const { id } = await ctx.params;
+  const project = await projectsRepo.findById(id);
+  if (!project) return apiError("Project not found", 404);
+
+  const [members, users, allTasks, allComments] = await Promise.all([
+    projectMembersRepo.listByProject(id),
+    usersRepo.listAll(),
+    tasksRepo.list(),
+    commentsRepo.listAll(),
+  ]);
+
+  if (!canViewProject(actor, project, members.map((m) => m.userId))) {
+    return apiError("Forbidden: you do not have access to this department project", 403);
+  }
+
+  const userMap = new Map(users.map((u) => [u.id, u]));
+  const projectTasks = allTasks
+    .filter((t) => t.projectId === id)
+    .map((t) => ({
+      ...t,
+      assignedTo: t.assignedToId ? userMap.get(t.assignedToId) ?? null : null,
+      comments: allComments
+        .filter((c) => c.taskId === t.id)
+        .map((c) => ({
+          ...c,
+          user: userMap.get(c.userId)
+            ? {
+                id: c.userId,
+                name: userMap.get(c.userId)!.name,
+                imageUrl: userMap.get(c.userId)!.imageUrl,
+              }
+            : null,
+        })),
+    }));
+
+  const completedCount = projectTasks.filter((t) => t.status === "COMPLETED").length;
+  const computedProgress =
+    projectTasks.length > 0
+      ? Math.round((completedCount / projectTasks.length) * 100)
+      : project.progress;
 
   return NextResponse.json({
     ...project,
-    tasks: sampleTasks.filter((task) => task.projectId === id),
+    progress: computedProgress,
+    owner: userMap.get(project.ownerId) ?? null,
+    members: members.map((m) => ({
+      ...m,
+      user: userMap.get(m.userId) ?? null,
+    })),
+    tasks: projectTasks,
+    _count: { tasks: projectTasks.length },
   });
 }
 
 export async function PUT(req: Request, ctx: Ctx) {
   try {
+    const actor = await requireUser();
+    if (isApiResponse(actor)) return actor;
+
     const { id } = await ctx.params;
-    const access = await requireProjectAccess(id);
-    if (isApiResponse(access)) return access;
-    if (!canManage(access.membership.role)) return apiError("Insufficient permissions", 403);
-
-    const body = projectSchema.parse(await req.json());
-    const project = sampleProjects.find((item) => item.id === id);
+    const project = await projectsRepo.findById(id);
     if (!project) return apiError("Project not found", 404);
-    const updatedProject = {
-      ...project,
-      title: body.title,
-      description: body.description ?? null,
-      updatedAt: new Date().toISOString(),
-    };
 
-    return NextResponse.json(updatedProject);
+    if (!canManageProject(actor, project)) {
+      return apiError("Forbidden: insufficient department permissions to edit this project", 403);
+    }
+
+    const body = projectUpdateSchema.parse(await req.json());
+    const now = new Date().toISOString();
+
+    const updated = await projectsRepo.update(id, {
+      ...(body.title !== undefined ? { title: body.title } : {}),
+      ...(body.description !== undefined ? { description: body.description } : {}),
+      ...(body.assignedAt !== undefined
+        ? { assignedAt: new Date(body.assignedAt).toISOString() }
+        : {}),
+      ...(body.deadline !== undefined
+        ? { deadline: body.deadline ? new Date(body.deadline).toISOString() : null }
+        : {}),
+      ...(body.state !== undefined ? { state: body.state } : {}),
+      ...(body.health !== undefined ? { health: body.health } : {}),
+      ...(body.state === "COMPLETED"
+        ? { completedAt: project.completedAt ?? now }
+        : body.state !== undefined
+          ? { completedAt: null }
+          : {}),
+    });
+
+    if (!updated) return apiError("Project not found", 404);
+
+    await auditRepo.log({
+      action: "PROJECT_UPDATED",
+      entity: "PROJECT",
+      entityId: updated.id,
+      departmentCode: updated.departmentCode,
+      metadata: { title: updated.title, state: updated.state, health: updated.health },
+      userId: actor.id,
+      actorName: actor.name,
+      actorRole: actor.systemRole,
+    });
+
+    return NextResponse.json(updated);
   } catch (error) {
     return handleApiError(error);
   }
 }
 
 export async function DELETE(_req: Request, ctx: Ctx) {
+  const actor = await requireUser();
+  if (isApiResponse(actor)) return actor;
+
   const { id } = await ctx.params;
-  const access = await requireProjectAccess(id);
-  if (isApiResponse(access)) return access;
-  if (!canManage(access.membership.role)) return apiError("Insufficient permissions", 403);
+  const project = await projectsRepo.findById(id);
+  if (!project) return apiError("Project not found", 404);
+
+  if (!canManageProject(actor, project)) {
+    return apiError("Forbidden: insufficient permissions to delete this project", 403);
+  }
+
+  await projectsRepo.softDelete(id);
+
+  await auditRepo.log({
+    action: "PROJECT_DELETED",
+    entity: "PROJECT",
+    entityId: id,
+    departmentCode: project.departmentCode,
+    metadata: { title: project.title },
+    userId: actor.id,
+    actorName: actor.name,
+    actorRole: actor.systemRole,
+  });
 
   return NextResponse.json({ message: "Project deleted successfully" });
 }
