@@ -10,6 +10,7 @@ const compat = new FlatCompat({
 });
 
 const eslintConfig = [
+  { ignores: [".next/**", "node_modules/**", "data/**", "oracle/**"] },
   ...compat.extends("next/core-web-vitals"),
 ];
 

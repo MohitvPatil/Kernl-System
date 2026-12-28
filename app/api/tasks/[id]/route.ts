@@ -86,7 +86,15 @@ export async function PUT(req: Request, ctx: Ctx) {
       ...(body.title !== undefined ? { title: body.title } : {}),
       ...(body.description !== undefined ? { description: body.description } : {}),
       ...(body.priority !== undefined ? { priority: body.priority } : {}),
-      ...(body.status !== undefined ? { status: body.status } : {}),
+      ...(body.status !== undefined
+        ? {
+            status: body.status,
+            completedAt:
+              body.status === "COMPLETED"
+                ? task.completedAt ?? new Date().toISOString()
+                : null,
+          }
+        : {}),
       ...(body.dueDate !== undefined
         ? { dueDate: body.dueDate ? new Date(body.dueDate).toISOString() : null }
         : {}),

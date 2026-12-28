@@ -12,6 +12,11 @@ import {
   User,
   Users,
   ShieldCheck,
+  BriefcaseBusiness,
+  MessageSquare,
+  Wallet,
+  Scale,
+  Building2,
 } from "lucide-react";
 
 export default function Sidebar() {
@@ -43,6 +48,26 @@ export default function Sidebar() {
         <Link href="/employees" className="flex items-center gap-3 hover:text-gray-900 dark:hover:text-white">
           <Users size={18} />
           <span>Employees</span>
+        </Link>
+        <Link href="/hr" className="flex items-center gap-3 hover:text-gray-900 dark:hover:text-white">
+          <BriefcaseBusiness size={18} />
+          <span>HR Portal</span>
+        </Link>
+        <Link href="/finance" className="flex items-center gap-3 hover:text-gray-900 dark:hover:text-white">
+          <Wallet size={18} />
+          <span>Finance</span>
+        </Link>
+        <Link href="/law" className="flex items-center gap-3 hover:text-gray-900 dark:hover:text-white">
+          <Scale size={18} />
+          <span>Law &amp; Compliance</span>
+        </Link>
+        <Link href="/admin-ops" className="flex items-center gap-3 hover:text-gray-900 dark:hover:text-white">
+          <Building2 size={18} />
+          <span>Admin Ops</span>
+        </Link>
+        <Link href="/chat" className="flex items-center gap-3 hover:text-gray-900 dark:hover:text-white">
+          <MessageSquare size={18} />
+          <span>Team Chat</span>
         </Link>
         {user && canAccessControlConsole(user) && (
           <Link href="/access-control" className="flex items-center gap-3 hover:text-gray-900 dark:hover:text-white">

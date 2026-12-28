@@ -27,6 +27,8 @@ export async function GET() {
   const dept = departments.find((d) => d.code === user.departmentCode);
   const myTasks = tasks.filter((t) => t.assignedToId === user.id);
   const completedTasks = myTasks.filter((t) => t.status === "COMPLETED").length;
+  const onItTasks = myTasks.filter((t) => t.status === "IN_PROGRESS" || t.status === "REVIEW").length;
+  const scheduledTasks = myTasks.filter((t) => t.status === "TODO").length;
 
   return NextResponse.json({
     ...toPublicUser(user),
@@ -35,10 +37,19 @@ export async function GET() {
     address: user.address,
     salary: user.salary,
     joinedDate: user.joinedDate,
+    teamStatus: user.teamStatus ?? null,
+    currentProjectId: user.currentProjectId ?? null,
+    currentTeamPosition: user.currentTeamPosition ?? null,
+    teamHistory: user.teamHistory ?? [],
+    resumeFileName: user.resumeFileName ?? null,
+    resumeUploadedAt: user.resumeUploadedAt ?? null,
+    tasks: myTasks,
     stats: {
       totalProjects: memberships.length,
       assignedTasks: myTasks.length,
       completedTasks,
+      onItTasks,
+      scheduledTasks,
     },
   });
 }

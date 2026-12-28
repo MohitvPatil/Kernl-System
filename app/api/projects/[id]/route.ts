@@ -3,12 +3,18 @@ import { apiError, handleApiError, isApiResponse, requireUser } from "@/lib/api"
 import {
   auditRepo,
   commentsRepo,
+  financeExpensesRepo,
+  financeInvoicesRepo,
   projectMembersRepo,
   projectsRepo,
   tasksRepo,
   usersRepo,
 } from "@/lib/db/repositories";
-import { canManageProject, canViewProject } from "@/lib/rbac";
+import {
+  canManageProject,
+  canViewProject,
+  canViewProjectFinance,
+} from "@/lib/rbac";
 import { projectUpdateSchema } from "@/lib/validations";
 
 type Ctx = { params: Promise<{ id: string }> };
@@ -21,11 +27,13 @@ export async function GET(_req: Request, ctx: Ctx) {
   const project = await projectsRepo.findById(id);
   if (!project) return apiError("Project not found", 404);
 
-  const [members, users, allTasks, allComments] = await Promise.all([
+  const [members, users, allTasks, allComments, allInvoices, allExpenses] = await Promise.all([
     projectMembersRepo.listByProject(id),
     usersRepo.listAll(),
     tasksRepo.list(),
     commentsRepo.listAll(),
+    financeInvoicesRepo.list(),
+    financeExpensesRepo.list(),
   ]);
 
   if (!canViewProject(actor, project, members.map((m) => m.userId))) {
@@ -58,6 +66,35 @@ export async function GET(_req: Request, ctx: Ctx) {
       ? Math.round((completedCount / projectTasks.length) * 100)
       : project.progress;
 
+  const showFinance = canViewProjectFinance(actor, project);
+  let financeSummary = null;
+  if (showFinance) {
+    const pInvoices = allInvoices.filter((inv) => inv.projectId === id);
+    const pExpenses = allExpenses.filter(
+      (exp) => exp.projectId === id && (exp.status === "APPROVED" || exp.status === "PAID")
+    );
+    const contractValue = pInvoices.reduce(
+      (max, inv) => Math.max(max, inv.contractValue),
+      0
+    );
+    const collectedRevenue = pInvoices
+      .filter((inv) => inv.status === "PAID")
+      .reduce((sum, inv) => sum + inv.amount, 0);
+    const pendingReceivables = pInvoices
+      .filter((inv) => inv.status === "SENT" || inv.status === "OVERDUE")
+      .reduce((sum, inv) => sum + inv.amount, 0);
+    const approvedExpenses = pExpenses.reduce((sum, exp) => sum + exp.amount, 0);
+
+    financeSummary = {
+      contractValue,
+      collectedRevenue,
+      pendingReceivables,
+      approvedExpenses,
+      netMargin: collectedRevenue - approvedExpenses,
+      invoiceCount: pInvoices.length,
+    };
+  }
+
   return NextResponse.json({
     ...project,
     progress: computedProgress,
@@ -67,6 +104,7 @@ export async function GET(_req: Request, ctx: Ctx) {
       user: userMap.get(m.userId) ?? null,
     })),
     tasks: projectTasks,
+    financeSummary,
     _count: { tasks: projectTasks.length },
   });
 }

@@ -1,0 +1,111 @@
+import type { ComplianceItemRecord, LegalContractRecord } from "@/lib/org-types";
+import { NOW_ISO, addSeedDays } from "./shared";
+
+export function buildLawSeedData(): {
+  legalContracts: LegalContractRecord[];
+  complianceItems: ComplianceItemRecord[];
+} {
+  const legalContracts: LegalContractRecord[] = [
+    {
+      id: "con-1",
+      contractNumber: "MSA-B2B-2026-014",
+      title: "Apex FinTech Enterprise SaaS Master Service Agreement & SLA",
+      contractType: "B2B_MSA",
+      counterparty: "Apex FinTech Enterprise Pvt. Ltd.",
+      projectId: "project-1",
+      departmentCode: "IT",
+      contractValue: 18500000,
+      effectiveDate: addSeedDays(-30).slice(0, 10),
+      expiryDate: addSeedDays(335).slice(0, 10),
+      status: "SIGNED",
+      submittedById: "usr-cto-003",
+      assignedCounselId: "usr-law-mgr-024",
+      signedById: "usr-clo-005",
+      notes: "99.95% uptime SLA and Oracle Autonomous DB data residency addendum executed.",
+      createdAt: addSeedDays(-35),
+      updatedAt: addSeedDays(-30),
+    },
+    {
+      id: "con-2",
+      contractNumber: "DPA-B2B-2026-021",
+      title: "Meridian Global Logistics Data Processing Addendum (GDPR/DPDP)",
+      contractType: "DPA",
+      counterparty: "Meridian Global Logistics",
+      projectId: "project-7",
+      departmentCode: "LAW",
+      contractValue: 6400000,
+      effectiveDate: addSeedDays(-15).slice(0, 10),
+      expiryDate: addSeedDays(25).slice(0, 10),
+      status: "EXPIRING_SOON",
+      submittedById: "usr-law-mgr-024",
+      assignedCounselId: "usr-law-sr-025",
+      signedById: "usr-clo-005",
+      notes: "Renewal addendum under review for FY26 expansion.",
+      createdAt: addSeedDays(-20),
+      updatedAt: NOW_ISO,
+    },
+    {
+      id: "con-3",
+      contractNumber: "VND-OCI-2026-009",
+      title: "Oracle Cloud Infrastructure Enterprise Support Agreement",
+      contractType: "VENDOR_AGREEMENT",
+      counterparty: "Oracle India Pvt. Ltd.",
+      projectId: "project-1",
+      departmentCode: "ADMIN",
+      contractValue: 4800000,
+      effectiveDate: NOW_ISO.slice(0, 10),
+      expiryDate: addSeedDays(365).slice(0, 10),
+      status: "IN_REVIEW",
+      submittedById: "usr-adm-mgr-036",
+      assignedCounselId: "usr-law-mgr-024",
+      signedById: null,
+      notes: "Pending CLO review of liability cap and annual renewal clause.",
+      createdAt: NOW_ISO,
+      updatedAt: NOW_ISO,
+    },
+  ];
+
+  const complianceItems: ComplianceItemRecord[] = [
+    {
+      id: "cmp-1",
+      framework: "DPDP",
+      title: "B2C Consumer App Consent & One-Click Data Erasure Workflow",
+      departmentCode: "IT",
+      ownerId: "usr-law-sr-025",
+      status: "IN_PROGRESS",
+      dueDate: addSeedDays(14).slice(0, 10),
+      lastAuditedAt: null,
+      notes: "Coordinating with B2C App Manager on consent withdrawal webhook.",
+      createdAt: addSeedDays(-10),
+      updatedAt: NOW_ISO,
+    },
+    {
+      id: "cmp-2",
+      framework: "SOC2",
+      title: "SOC2 Type II RBAC & Quarterly Access Review Control",
+      departmentCode: "LAW",
+      ownerId: "usr-law-dir-023",
+      status: "COMPLIANT",
+      dueDate: addSeedDays(90).slice(0, 10),
+      lastAuditedAt: addSeedDays(-6),
+      notes: "Verified against Kernl Access Control audit logs.",
+      createdAt: addSeedDays(-45),
+      updatedAt: addSeedDays(-6),
+    },
+    {
+      id: "cmp-3",
+      framework: "GDPR",
+      title: "EU Sub-Processor Registry & Standard Contractual Clauses",
+      departmentCode: "LAW",
+      ownerId: "usr-law-sr-025",
+      status: "AT_RISK",
+      dueDate: addSeedDays(7).slice(0, 10),
+      lastAuditedAt: addSeedDays(-60),
+      notes: "Needs updated analytics sub-processor disclosure before B2C v3 launch.",
+      createdAt: addSeedDays(-20),
+      updatedAt: NOW_ISO,
+    },
+  ];
+
+  return { legalContracts, complianceItems };
+}

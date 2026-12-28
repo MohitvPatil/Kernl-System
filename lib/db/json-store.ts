@@ -1,33 +1,98 @@
+import crypto from "crypto";
 import fs from "fs/promises";
 import path from "path";
 
 export type TableName =
   | "departments"
   | "users"
+  | "user_managed_departments"
+  | "invites"
+  | "settings"
   | "projects"
   | "project_members"
   | "tasks"
   | "comments"
-  | "invites"
-  | "refresh_tokens"
+  | "it_incidents"
+  | "staffing_requests"
+  | "hr_leaves"
+  | "employee_team_history"
+  | "department_budgets"
+  | "finance_invoices"
+  | "finance_expenses"
+  | "salary_increments"
+  | "payroll_runs"
+  | "payroll_entries"
+  | "legal_contracts"
+  | "compliance_items"
+  | "admin_assets"
+  | "admin_tickets"
+  | "announcements"
   | "audit_logs"
-  | "settings";
+  | "refresh_tokens"
+  | "chat_messages";
+
+export const TABLE_RELATIVE_PATHS: Record<TableName, string> = {
+  // Core org & identity
+  departments: path.join("core", "departments.json"),
+  users: path.join("core", "users.json"),
+  user_managed_departments: path.join("core", "user_managed_departments.json"),
+  invites: path.join("core", "invites.json"),
+  settings: path.join("core", "settings.json"),
+
+  // IT & delivery
+  projects: path.join("it", "projects.json"),
+  project_members: path.join("it", "project_members.json"),
+  tasks: path.join("it", "tasks.json"),
+  comments: path.join("it", "comments.json"),
+  it_incidents: path.join("it", "incidents.json"),
+
+  // Human resources
+  staffing_requests: path.join("hr", "staffing_requests.json"),
+  hr_leaves: path.join("hr", "leaves.json"),
+  employee_team_history: path.join("hr", "team_history.json"),
+
+  // Finance & payroll
+  department_budgets: path.join("finance", "budgets.json"),
+  finance_invoices: path.join("finance", "invoices.json"),
+  finance_expenses: path.join("finance", "expenses.json"),
+  salary_increments: path.join("finance", "salary_increments.json"),
+  payroll_runs: path.join("finance", "payroll_runs.json"),
+  payroll_entries: path.join("finance", "payroll_entries.json"),
+
+  // Law & compliance
+  legal_contracts: path.join("law", "contracts.json"),
+  compliance_items: path.join("law", "compliance_items.json"),
+
+  // Corporate admin & ops
+  admin_assets: path.join("admin", "assets.json"),
+  admin_tickets: path.join("admin", "tickets.json"),
+  announcements: path.join("admin", "announcements.json"),
+
+  // System logs, sessions & chat
+  audit_logs: path.join("system", "audit_logs.json"),
+  refresh_tokens: path.join("system", "refresh_tokens.json"),
+  chat_messages: path.join("system", "chat_messages.json"),
+};
 
 const DATA_DIR = path.join(process.cwd(), "data");
 const locks = new Map<string, Promise<unknown>>();
 let initialized = false;
 let initPromise: Promise<void> | null = null;
 
+export function createId(prefix: string): string {
+  return `${prefix}-${Date.now()}-${crypto.randomBytes(4).toString("hex")}`;
+}
+
 export function getDataDir() {
   return DATA_DIR;
 }
 
 export function getTablePath(table: TableName) {
-  return path.join(DATA_DIR, `${table}.json`);
+  return path.join(DATA_DIR, TABLE_RELATIVE_PATHS[table]);
 }
 
-async function ensureDir() {
-  await fs.mkdir(DATA_DIR, { recursive: true });
+async function ensureDir(filePath?: string) {
+  await fs.mkdir(filePath ? path.dirname(filePath) : DATA_DIR, { recursive: true });
 }
 
 async function withLock<T>(key: string, fn: () => Promise<T>): Promise<T> {
@@ -44,16 +109,16 @@ async function withLock<T>(key: string, fn: () => Promise<T>): Promise<T> {
 }
 
 export async function writeTableRaw<T>(table: TableName, rows: T[]): Promise<void> {
-  await ensureDir();
   const filePath = getTablePath(table);
+  await ensureDir(filePath);
   const tmpPath = `${filePath}.${process.pid}.${Date.now()}.tmp`;
   await fs.writeFile(tmpPath, JSON.stringify(rows, null, 2), "utf-8");
   await fs.rename(tmpPath, filePath);
 }
 
 export async function readTableRaw<T>(table: TableName): Promise<T[]> {
-  await ensureDir();
   const filePath = getTablePath(table);
+  await ensureDir(filePath);
   try {
     const content = await fs.readFile(filePath, "utf-8");
     const parsed = JSON.parse(content);

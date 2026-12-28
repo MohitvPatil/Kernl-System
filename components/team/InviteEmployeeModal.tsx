@@ -63,7 +63,7 @@ export default function InviteEmployeeModal({
             </label>
             <input
               type="email"
-              placeholder="employee@kernl.local"
+              placeholder="firstname@kernl.it"
               className="w-full rounded-xl border border-gray-200 p-3 text-sm outline-none transition-colors focus:border-gray-800 dark:border-gray-800 dark:bg-gray-900 dark:text-white dark:focus:border-gray-500"
               onChange={(e) => setEmail(e.target.value)}
               value={email}

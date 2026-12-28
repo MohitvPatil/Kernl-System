@@ -1,6 +1,13 @@
 import { NextResponse } from "next/server";
 import { apiError, handleApiError, isApiResponse, requireUser } from "@/lib/api";
-import { auditRepo, departmentsRepo, usersRepo } from "@/lib/db/repositories";
+import {
+  adminAssetsRepo,
+  adminTicketsRepo,
+  auditRepo,
+  departmentsRepo,
+  removeEmployeeFromProjectTeam,
+  usersRepo,
+} from "@/lib/db/repositories";
 import {
   canManageEmployee,
   controlsDepartment,
@@ -151,18 +158,59 @@ export async function DELETE(_req: Request, ctx: Ctx) {
     return apiError("Forbidden: insufficient privileges to remove this employee", 403);
   }
 
+  if (target.currentProjectId) {
+    await removeEmployeeFromProjectTeam({
+      userId: id,
+      projectId: target.currentProjectId,
+      removedBy: actor.id,
+    });
+  }
+
   await usersRepo.softDelete(id);
+
+  // Auto-create an Admin Ops OFFBOARDING ticket to reclaim devices/badges & revoke SSO/VPN
+  const [assets, tickets] = await Promise.all([
+    adminAssetsRepo.list(),
+    adminTicketsRepo.list(),
+  ]);
+  const assignedAssets = assets.filter((a) => a.assignedToId === id);
+  const ticketNumber = `ADM-2026-${String(tickets.length + 43).padStart(3, "0")}`;
+  const assetSummary = assignedAssets.length
+    ? `Reclaim assigned assets: ${assignedAssets.map((a) => `${a.assetTag} (${a.name})`).join(", ")}.`
+    : "No tracked hardware assets assigned; revoke SSO, VPN, and physical badge access.";
+
+  const offboardTicket = await adminTicketsRepo.create({
+    ticketNumber,
+    title: `Offboarding Clearance: ${target.name} (${target.employeeId})`,
+    category: "OFFBOARDING",
+    priority: "HIGH",
+    status: "OPEN",
+    requesterId: actor.id,
+    assignedToId: null,
+    departmentCode: target.departmentCode,
+    description: `${assetSummary} Triggered automatically on employee offboarding.`,
+    resolutionNotes: null,
+    resolvedAt: null,
+  });
 
   await auditRepo.log({
     action: "EMPLOYEE_OFFBOARDED",
     entity: "USER",
     entityId: id,
     departmentCode: target.departmentCode,
-    metadata: { employeeId: target.employeeId, name: target.name },
+    metadata: {
+      employeeId: target.employeeId,
+      name: target.name,
+      offboardingTicket: offboardTicket.ticketNumber,
+      assetsToReclaim: assignedAssets.map((a) => a.assetTag),
+    },
     userId: actor.id,
     actorName: actor.name,
     actorRole: actor.systemRole,
   });
 
-  return NextResponse.json({ message: "Employee offboarded successfully" });
+  return NextResponse.json({
+    message: "Employee offboarded successfully",
+    offboardingTicketNumber: offboardTicket.ticketNumber,
+  });
 }

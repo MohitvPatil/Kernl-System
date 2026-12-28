@@ -70,6 +70,16 @@ export async function createRefreshSession(userId: string) {
   return token;
 }
 
+export function isSecureCookieRequest(req: Request): boolean {
+  const forwarded = req.headers.get("x-forwarded-proto");
+  if (forwarded) return forwarded.split(",")[0].trim().toLowerCase() === "https";
+  try {
+    return new URL(req.url).protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
 export async function getSessionUser(): Promise<SessionUser | null> {
   const cookieStore = await cookies();
   const token = cookieStore.get(ACCESS_COOKIE)?.value ?? cookieStore.get(LEGACY_COOKIE)?.value;

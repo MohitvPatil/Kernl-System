@@ -9,9 +9,22 @@ import ProjectModal, {
   ProjectFormData,
 } from "@/components/projects/ProjectModal";
 import useAuth from "@/hooks/useAuth";
-import { hasPermission, isGlobalController } from "@/lib/rbac";
+import { canManageItIncidents, hasPermission, isGlobalController } from "@/lib/rbac";
 import toast from "react-hot-toast";
-import { Plus, CalendarDays, Clock, Users } from "lucide-react";
+import { Plus, CalendarDays, Clock, Users, AlertTriangle, CheckCircle2, X } from "lucide-react";
+
+interface IncidentItem {
+  id: string;
+  title: string;
+  severity: "SEV1" | "SEV2" | "SEV3";
+  status: "INVESTIGATING" | "MITIGATED" | "RESOLVED";
+  serviceArea: string;
+  projectId: string | null;
+  projectTitle: string | null;
+  summary: string;
+  reportedAt: string;
+  reportedBy: { id: string; name: string } | null;
+}
 
 interface ProjectItem {
   id: string;
@@ -119,19 +132,30 @@ export default function ProjectsPage() {
   const { user } = useAuth();
   const [projects, setProjects] = useState<ProjectItem[]>([]);
   const [departments, setDepartments] = useState<DepartmentOption[]>([]);
+  const [incidents, setIncidents] = useState<IncidentItem[]>([]);
   const [deptFilter, setDeptFilter] = useState("ALL");
   const [loading, setLoading] = useState(true);
   const [modalOpen, setModalOpen] = useState(false);
+  const [incModalOpen, setIncModalOpen] = useState(false);
+  const [incForm, setIncForm] = useState({
+    title: "",
+    severity: "SEV2" as "SEV1" | "SEV2" | "SEV3",
+    serviceArea: "B2B_SAAS",
+    projectId: "",
+    summary: "",
+  });
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const [pRes, dRes] = await Promise.all([
+      const [pRes, dRes, iRes] = await Promise.all([
         fetch("/api/projects"),
         fetch("/api/departments"),
+        fetch("/api/it/incidents"),
       ]);
       if (pRes.ok) setProjects(await pRes.json());
       if (dRes.ok) setDepartments(await dRes.json());
+      if (iRes.ok) setIncidents(await iRes.json());
     } finally {
       setLoading(false);
     }
@@ -142,9 +166,46 @@ export default function ProjectsPage() {
   }, [load]);
 
   const canCreate = user ? hasPermission(user, "projects:create") : false;
+  const canManageIncidents = user ? canManageItIncidents(user) : false;
   const canPickDept = user
     ? isGlobalController(user) || user.systemRole === "CXO"
     : false;
+
+  const handleReportIncident = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const res = await fetch("/api/it/incidents", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        ...incForm,
+        projectId: incForm.projectId || null,
+      }),
+    });
+    const body = await res.json();
+    if (!res.ok) {
+      toast.error(body.message || "Could not report incident");
+      return;
+    }
+    toast.success("Production incident logged");
+    setIncModalOpen(false);
+    setIncForm({ title: "", severity: "SEV2", serviceArea: "B2B_SAAS", projectId: "", summary: "" });
+    await load();
+  };
+
+  const handleUpdateIncident = async (id: string, status: "MITIGATED" | "RESOLVED") => {
+    const res = await fetch("/api/it/incidents", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id, status }),
+    });
+    const body = await res.json();
+    if (!res.ok) {
+      toast.error(body.message || "Could not update incident");
+      return;
+    }
+    toast.success(`Incident marked ${status}`);
+    await load();
+  };
 
   const handleSave = async (data: ProjectFormData) => {
     const res = await fetch("/api/projects", {
@@ -256,6 +317,179 @@ export default function ProjectsPage() {
                 </section>
               );
             })
+          )}
+
+          {/* IT Production Incidents & Release Reliability */}
+          <section className="mt-10 rounded-2xl border border-gray-200 bg-white p-6 shadow-sm dark:border-gray-800 dark:bg-gray-900">
+            <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <h2 className="flex items-center gap-2 text-base font-bold text-gray-900 dark:text-white">
+                  <AlertTriangle size={18} className="text-amber-500" />
+                  IT Operations: Production Incidents &amp; SLA Desk
+                </h2>
+                <p className="text-xs text-gray-500 dark:text-gray-400">
+                  Live SEV1–SEV3 tracking across B2B SaaS, B2C mobile, and Oracle DB clusters.
+                </p>
+              </div>
+              <button
+                onClick={() => setIncModalOpen(true)}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-gray-200 bg-white px-3.5 py-2 text-xs font-bold text-gray-800 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-950 dark:text-white"
+              >
+                <Plus size={14} /> Log Incident
+              </button>
+            </div>
+
+            {incidents.length === 0 ? (
+              <p className="text-xs text-gray-400">No production incidents logged.</p>
+            ) : (
+              <div className="space-y-3">
+                {incidents.map((inc) => (
+                  <div
+                    key={inc.id}
+                    className="flex flex-col justify-between gap-3 rounded-xl border border-gray-100 bg-gray-50/60 p-4 dark:border-gray-800 dark:bg-gray-950/60 md:flex-row md:items-center"
+                  >
+                    <div className="space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span
+                          className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
+                            inc.severity === "SEV1"
+                              ? "bg-red-100 text-red-700 dark:bg-red-950/60 dark:text-red-300"
+                              : inc.severity === "SEV2"
+                                ? "bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300"
+                                : "bg-blue-100 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300"
+                          }`}
+                        >
+                          {inc.severity}
+                        </span>
+                        <span className="rounded bg-gray-200/80 px-2 py-0.5 text-[10px] font-bold text-gray-700 dark:bg-gray-800 dark:text-gray-300">
+                          {inc.serviceArea}
+                        </span>
+                        <span
+                          className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
+                            inc.status === "RESOLVED"
+                              ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300"
+                              : inc.status === "MITIGATED"
+                                ? "bg-purple-100 text-purple-700 dark:bg-purple-950/60 dark:text-purple-300"
+                                : "bg-red-100 text-red-700 dark:bg-red-950/60 dark:text-red-300"
+                          }`}
+                        >
+                          {inc.status}
+                        </span>
+                        {inc.projectTitle && (
+                          <span className="text-[11px] font-semibold text-blue-600">
+                            {inc.projectTitle}
+                          </span>
+                        )}
+                      </div>
+                      <h3 className="text-sm font-bold text-gray-900 dark:text-white">{inc.title}</h3>
+                      <p className="text-xs text-gray-500 dark:text-gray-400">
+                        {inc.summary} · Reported by {inc.reportedBy?.name || "Engineer"} on{" "}
+                        {fmt(inc.reportedAt)}
+                      </p>
+                    </div>
+
+                    {canManageIncidents && inc.status !== "RESOLVED" && (
+                      <div className="flex shrink-0 items-center gap-2">
+                        {inc.status === "INVESTIGATING" && (
+                          <button
+                            onClick={() => handleUpdateIncident(inc.id, "MITIGATED")}
+                            className="rounded-lg border border-purple-200 px-3 py-1.5 text-xs font-semibold text-purple-700 hover:bg-purple-50 dark:border-purple-900 dark:text-purple-300"
+                          >
+                            Mark Mitigated
+                          </button>
+                        )}
+                        <button
+                          onClick={() => handleUpdateIncident(inc.id, "RESOLVED")}
+                          className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-700"
+                        >
+                          <CheckCircle2 size={13} /> Resolve
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+
+          {incModalOpen && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-sm">
+              <div className="w-full max-w-md rounded-2xl border border-gray-200 bg-white shadow-2xl dark:border-gray-800 dark:bg-gray-950">
+                <div className="flex items-center justify-between border-b border-gray-100 px-6 py-4 dark:border-gray-800">
+                  <h2 className="text-sm font-bold text-gray-900 dark:text-white">
+                    Log Production Incident
+                  </h2>
+                  <button onClick={() => setIncModalOpen(false)} className="text-gray-400">
+                    <X size={16} />
+                  </button>
+                </div>
+                <form onSubmit={handleReportIncident} className="space-y-3 px-6 py-5">
+                  <input
+                    type="text"
+                    placeholder="Incident Title (e.g. Payment Gateway Latency) *"
+                    value={incForm.title}
+                    onChange={(e) => setIncForm({ ...incForm, title: e.target.value })}
+                    className="w-full rounded-xl border border-gray-200 px-3 py-2 text-sm dark:border-gray-800 dark:bg-gray-900 dark:text-white"
+                    required
+                  />
+                  <div className="grid grid-cols-2 gap-3">
+                    <select
+                      value={incForm.severity}
+                      onChange={(e) =>
+                        setIncForm({ ...incForm, severity: e.target.value as "SEV1" | "SEV2" | "SEV3" })
+                      }
+                      className="rounded-xl border border-gray-200 px-3 py-2 text-sm dark:border-gray-800 dark:bg-gray-900 dark:text-white"
+                    >
+                      <option value="SEV1">SEV1 (Critical)</option>
+                      <option value="SEV2">SEV2 (High)</option>
+                      <option value="SEV3">SEV3 (Moderate)</option>
+                    </select>
+                    <select
+                      value={incForm.serviceArea}
+                      onChange={(e) => setIncForm({ ...incForm, serviceArea: e.target.value })}
+                      className="rounded-xl border border-gray-200 px-3 py-2 text-sm dark:border-gray-800 dark:bg-gray-900 dark:text-white"
+                    >
+                      <option value="B2B_SAAS">B2B SaaS</option>
+                      <option value="B2C_APP">B2C Mobile App</option>
+                      <option value="ORACLE_DB">Oracle DB Tier</option>
+                      <option value="INFRA_SECURITY">Infra &amp; Security</option>
+                    </select>
+                  </div>
+                  <select
+                    value={incForm.projectId}
+                    onChange={(e) => setIncForm({ ...incForm, projectId: e.target.value })}
+                    className="w-full rounded-xl border border-gray-200 px-3 py-2 text-sm dark:border-gray-800 dark:bg-gray-900 dark:text-white"
+                  >
+                    <option value="">Impacted Project (Optional)</option>
+                    {projects.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.title}
+                      </option>
+                    ))}
+                  </select>
+                  <textarea
+                    rows={3}
+                    placeholder="Impact summary & immediate triage steps *"
+                    value={incForm.summary}
+                    onChange={(e) => setIncForm({ ...incForm, summary: e.target.value })}
+                    className="w-full rounded-xl border border-gray-200 px-3 py-2 text-sm dark:border-gray-800 dark:bg-gray-900 dark:text-white"
+                    required
+                  />
+                  <div className="flex justify-end gap-2 pt-2">
+                    <button
+                      type="button"
+                      onClick={() => setIncModalOpen(false)}
+                      className="rounded-xl px-4 py-2 text-sm text-gray-500 hover:bg-gray-100"
+                    >
+                      Cancel
+                    </button>
+                    <button className="rounded-xl bg-gray-900 px-5 py-2 text-sm font-bold text-white dark:bg-white dark:text-gray-900">
+                      Log Incident
+                    </button>
+                  </div>
+                </form>
+              </div>
+            </div>
           )}
         </main>
       </div>

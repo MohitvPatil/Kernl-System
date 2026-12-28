@@ -5,6 +5,7 @@ import {
   authCookies,
   createRefreshSession,
   generateToken,
+  isSecureCookieRequest,
   toPublicUser,
 } from "@/lib/auth";
 import { auditRepo, invitesRepo, usersRepo } from "@/lib/db/repositories";
@@ -80,16 +81,17 @@ export async function POST(req: Request) {
       { status: 201 }
     );
 
+    const secureCookie = isSecureCookieRequest(req);
     response.cookies.set(authCookies.access, accessToken, {
       httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
+      secure: secureCookie,
       sameSite: "lax",
       path: "/",
       maxAge: 7 * 24 * 60 * 60,
     });
     response.cookies.set(authCookies.refresh, refreshToken, {
       httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
+      secure: secureCookie,
       sameSite: "lax",
       path: "/",
       maxAge: 30 * 24 * 60 * 60,

@@ -2,12 +2,13 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { apiError, handleApiError, isApiResponse, requireUser } from "@/lib/api";
 import {
+  assignEmployeeToProjectTeam,
   auditRepo,
-  projectMembersRepo,
   projectsRepo,
+  removeEmployeeFromProjectTeam,
   usersRepo,
 } from "@/lib/db/repositories";
-import { canManageProject } from "@/lib/rbac";
+import { canManageProject, isGlobalController } from "@/lib/rbac";
 import { SYSTEM_ROLE_VALUES } from "@/lib/validations";
 
 type Ctx = { params: Promise<{ id: string }> };
@@ -35,25 +36,55 @@ export async function POST(req: Request, ctx: Ctx) {
     const targetUser = await usersRepo.findById(body.userId);
     if (!targetUser) return apiError("User not found", 404);
 
-    const record = await projectMembersRepo.upsert(
-      id,
-      body.userId,
-      body.role ?? targetUser.systemRole,
-      body.position ?? targetUser.position
-    );
+    // Enforce single active team rule:
+    // If employee is already on a DIFFERENT team (teamStatus !== null), manager must request transfer via HR
+    if (
+      targetUser.teamStatus !== null &&
+      targetUser.currentProjectId &&
+      targetUser.currentProjectId !== id &&
+      !isGlobalController(actor)
+    ) {
+      return apiError(
+        `${targetUser.name} is currently assigned to another project team. Submit a Transfer Request to HR instead.`,
+        409
+      );
+    }
+
+    const assignedPosition = body.position ?? targetUser.position;
+    const assignedRole = body.role ?? targetUser.systemRole;
+
+    const updatedUser = await assignEmployeeToProjectTeam({
+      userId: targetUser.id,
+      projectId: project.id,
+      projectTitle: project.title,
+      role: assignedRole,
+      position: assignedPosition,
+    });
 
     await auditRepo.log({
-      action: "PROJECT_MEMBER_UPDATED",
+      action: "PROJECT_MEMBER_ASSIGNED",
       entity: "PROJECT",
       entityId: id,
       departmentCode: project.departmentCode,
-      metadata: { targetUserId: body.userId, role: record.role, position: record.position },
+      metadata: {
+        targetUserId: body.userId,
+        employeeId: targetUser.employeeId,
+        role: assignedRole,
+        position: assignedPosition,
+        teamStatus: "ASSIGNED",
+      },
       userId: actor.id,
       actorName: actor.name,
       actorRole: actor.systemRole,
     });
 
-    return NextResponse.json({ ...record, user: targetUser });
+    return NextResponse.json({
+      userId: targetUser.id,
+      projectId: project.id,
+      role: assignedRole,
+      position: assignedPosition,
+      user: updatedUser,
+    });
   } catch (error) {
     return handleApiError(error);
   }
@@ -75,6 +106,32 @@ export async function DELETE(req: Request, ctx: Ctx) {
   const userId = searchParams.get("userId");
   if (!userId) return apiError("userId query parameter is required", 400);
 
-  await projectMembersRepo.remove(id, userId);
-  return NextResponse.json({ message: "Member removed" });
+  const targetUser = await usersRepo.findById(userId);
+  if (!targetUser) return apiError("User not found", 404);
+
+  const updatedUser = await removeEmployeeFromProjectTeam({
+    userId,
+    projectId: id,
+    removedBy: actor.id,
+  });
+
+  await auditRepo.log({
+    action: "PROJECT_MEMBER_REMOVED",
+    entity: "PROJECT",
+    entityId: id,
+    departmentCode: project.departmentCode,
+    metadata: {
+      targetUserId: userId,
+      employeeId: targetUser.employeeId,
+      teamStatusResetTo: updatedUser?.teamStatus ?? null,
+    },
+    userId: actor.id,
+    actorName: actor.name,
+    actorRole: actor.systemRole,
+  });
+
+  return NextResponse.json({
+    message: "Member removed from team; employee teamStatus reset to null",
+    teamStatus: updatedUser?.teamStatus ?? null,
+  });
 }

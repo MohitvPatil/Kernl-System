@@ -9,7 +9,6 @@ import {
   ROLE_META,
   canManageEmployee,
   getAssignableRoles,
-  getRoleRank,
   hasPermission,
 } from "@/lib/rbac";
 import toast from "react-hot-toast";
@@ -27,6 +26,8 @@ import {
   Pencil,
   Trash2,
   Lock,
+  FileText,
+  ExternalLink,
 } from "lucide-react";
 
 interface DepartmentOption {
@@ -203,20 +204,65 @@ function EmployeeProfileOverlay({
 
           <div className="space-y-6 p-8">
             <h3 className="text-xs font-bold uppercase tracking-widest text-gray-400">
-              Active Projects
+              Team Status, Resume & History
             </h3>
-            <div className="space-y-2">
-              {employee.projects.map((proj) => (
-                <div
-                  key={proj}
-                  className="flex items-center gap-2 rounded-xl border border-gray-100 bg-gray-50/50 p-3 dark:border-gray-800 dark:bg-gray-900/50"
-                >
-                  <div className="h-1.5 w-1.5 rounded-full bg-blue-500" />
-                  <p className="text-sm font-medium text-gray-700 dark:text-gray-300">{proj}</p>
+            <div className="space-y-3">
+              <div className="rounded-xl border border-gray-100 bg-gray-50 p-3 dark:border-gray-800 dark:bg-gray-900/50">
+                <p className="text-[10px] font-bold uppercase text-gray-400">Team Assignment</p>
+                <p className="mt-1 text-xs font-semibold text-gray-900 dark:text-white">
+                  {employee.teamStatus === null
+                    ? "null (Bench / Available for PM)"
+                    : `${employee.teamStatus} — ${employee.currentTeamPosition || "Member"}`}
+                </p>
+              </div>
+
+              <div className="rounded-xl border border-gray-100 bg-gray-50 p-3 dark:border-gray-800 dark:bg-gray-900/50">
+                <p className="text-[10px] font-bold uppercase text-gray-400">PDF Resume / History</p>
+                {employee.resumeFileName ? (
+                  <a
+                    href={`/api/employees/${employee.id}/resume`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="mt-1 inline-flex items-center gap-1.5 text-xs font-bold text-blue-600 hover:underline"
+                  >
+                    <FileText size={13} />
+                    {employee.resumeFileName}
+                    <ExternalLink size={11} />
+                  </a>
+                ) : (
+                  <p className="mt-1 text-xs italic text-gray-400">No PDF resume uploaded</p>
+                )}
+              </div>
+
+              {employee.taskStats && (
+                <div className="rounded-xl border border-gray-100 bg-gray-50 p-3 dark:border-gray-800 dark:bg-gray-900/50">
+                  <p className="text-[10px] font-bold uppercase text-gray-400">
+                    Tasks (Completed / On It / Scheduled)
+                  </p>
+                  <p className="mt-1 font-mono text-xs font-bold text-gray-800 dark:text-gray-200">
+                    {employee.taskStats.completed} Done · {employee.taskStats.onIt} On It ·{" "}
+                    {employee.taskStats.scheduled} Scheduled
+                  </p>
                 </div>
-              ))}
-              {employee.projects.length === 0 && (
-                <p className="text-sm italic text-gray-400">No active projects assigned.</p>
+              )}
+
+              {employee.teamHistory?.length > 0 && (
+                <div className="space-y-1.5">
+                  <p className="text-[10px] font-bold uppercase text-gray-400">Project History</p>
+                  {employee.teamHistory.map((h, i) => (
+                    <div
+                      key={`${h.projectId}-${i}`}
+                      className="flex items-center justify-between rounded-lg border border-gray-100 px-3 py-2 text-xs dark:border-gray-800"
+                    >
+                      <span className="truncate font-medium text-gray-700 dark:text-gray-300">
+                        {h.projectTitle} ({h.position})
+                      </span>
+                      <span className="ml-2 shrink-0 text-[10px] text-gray-400">
+                        {h.leftAt ? "Past" : "Active"}
+                      </span>
+                    </div>
+                  ))}
+                </div>
               )}
             </div>
           </div>
@@ -301,7 +347,7 @@ function InviteModal({
             </label>
             <input
               type="email"
-              placeholder="employee@kernl.local"
+              placeholder="firstname@kernl.it"
               className="w-full rounded-xl border border-gray-200 px-3 py-2.5 text-sm outline-none focus:border-gray-800 dark:border-gray-800 dark:bg-gray-900 dark:text-white"
               value={email}
               onChange={(e) => setEmail(e.target.value)}

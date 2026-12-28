@@ -7,17 +7,17 @@ Internal operations, project governance, and role-pyramid access control platfor
 ## B2B & B2C Corporate Structure (5 Departments + Role Pyramid)
 
 ### 1. Apex Authority (Full Access Across All Departments)
-- **System Admin (`ADMIN`)** — `admin@kernl.local` (`EMP-001`)
-- **Chief Executive Officer (`CEO`)** — `ceo@kernl.local` (`EMP-002`)
+- **System Admin (`ADMIN`)** — `mohit@kernl.admin` (`EMP-001`)
+- **Chief Executive Officer (`CEO`)** — `vikramaditya@kernl.admin` (`EMP-002`)
 
 ### 2. Five Departments & Dedicated CXOs (`CXO` Layer)
 | Code | Department | Dedicated CXO | CXO Email |
 |---|---|---|---|
-| `IT` | Information Technology (B2B & B2C) | Chief Technology Officer (`CTO`) | `cto@kernl.local` (`EMP-003`) |
-| `HR` | Human Resources | Chief Human Resources Officer (`CHRO`) | `chro@kernl.local` (`EMP-004`) |
-| `LAW` | Law & Compliance | Chief Legal Officer (`CLO`) | `clo@kernl.local` (`EMP-005`) |
-| `FINANCE` | Finance & Accounting | Chief Financial Officer (`CFO`) | `cfo@kernl.local` (`EMP-006`) |
-| `ADMIN` | Corporate Administration & Operations | Chief Administrative Officer (`CAO`) | `cao@kernl.local` (`EMP-007`) |
+| `IT` | Information Technology (B2B & B2C) | Chief Technology Officer (`CTO`) | `arjun@kernl.it` (`EMP-003`) |
+| `HR` | Human Resources | Chief Human Resources Officer (`CHRO`) | `meera@kernl.hr` (`EMP-004`) |
+| `LAW` | Law & Compliance | Chief Legal Officer (`CLO`) | `nisha@kernl.law` (`EMP-005`) |
+| `FINANCE` | Finance & Accounting | Chief Financial Officer (`CFO`) | `priya@kernl.finance` (`EMP-006`) |
+| `ADMIN` | Corporate Administration & Operations | Chief Administrative Officer (`CAO`) | `kabir@kernl.admin` (`EMP-007`) |
 
 ### 3. Role Pyramid (Populated in Every Department)
 1. **Tier 1 — Apex (`ADMIN`, `CEO`)**: Complete enterprise control across all 5 departments.
@@ -33,20 +33,21 @@ Internal operations, project governance, and role-pyramid access control platfor
 
 ## Initial Seeded Credentials (Strict Email + Password Auth)
 
-All 40 seeded corporate accounts in `/data/users.json` use the initial password:
+Email format across the organization: **`firstname@kernl.<department>`**
 
-`Kernl@2026!`
+- **System Admin (`ADMIN`)**: `mohit@kernl.admin` · Password: `Mohit@2808`
+- **All other 39 seeded accounts in `/data/core/users.json`**: initial password `Kernl@2026!`
 
 Examples across tiers:
-- **System Admin (`ADMIN`)**: `admin@kernl.local`
-- **CEO (`CEO`)**: `ceo@kernl.local`
-- **CTO (`CXO` · `IT`)**: `cto@kernl.local`
-- **CHRO (`CXO` · `HR`)**: `chro@kernl.local`
-- **CLO (`CXO` · `LAW`)**: `clo@kernl.local`
-- **CFO (`CXO` · `FINANCE`)**: `cfo@kernl.local`
-- **CAO (`CXO` · `ADMIN`)**: `cao@kernl.local`
-- **Senior HR (`SENIOR` · `HR`)**: `ananya.hr@kernl.local`
-- **IT Intern (`INTERN` · `IT`)**: `aarav.it@kernl.local`
+- **System Admin (`ADMIN`)**: `mohit@kernl.admin`
+- **CEO (`CEO`)**: `vikramaditya@kernl.admin`
+- **CTO (`CXO` · `IT`)**: `arjun@kernl.it`
+- **CHRO (`CXO` · `HR`)**: `meera@kernl.hr`
+- **CLO (`CXO` · `LAW`)**: `nisha@kernl.law`
+- **CFO (`CXO` · `FINANCE`)**: `priya@kernl.finance`
+- **CAO (`CXO` · `ADMIN`)**: `kabir@kernl.admin`
+- **Senior HR (`SENIOR` · `HR`)**: `ananya@kernl.hr`
+- **IT Intern (`INTERN` · `IT`)**: `aarav@kernl.it`
 
 Re-seed `/data` anytime with:
 ```bash
@@ -55,9 +56,18 @@ npx tsx scripts/seed-data.ts
 
 ---
 
-## `/data` Storage & Oracle Free Tier Migration
+## Normalized `/data` Structure & Oracle Free Tier Migration
 
-- **Current Database (`/data/*.json`)**: All 10 relational tables (`departments`, `users`, `projects`, `project_members`, `tasks`, `comments`, `invites`, `refresh_tokens`, `audit_logs`, `settings`) are persisted atomically via [lib/db/json-store.ts](lib/db/json-store.ts) and [lib/db/repositories.ts](lib/db/repositories.ts).
+- **Normalized Database (`/data/<domain>/*.json`)**: All 27 relational tables are grouped by department/domain and stored flat (1:1 with [oracle/schema.sql](oracle/schema.sql)):
+  - `data/core/`: `departments.json`, `users.json`, `user_managed_departments.json`, `invites.json`, `settings.json`
+  - `data/it/`: `projects.json`, `project_members.json`, `tasks.json`, `comments.json`, `incidents.json`
+  - `data/hr/`: `staffing_requests.json`, `leaves.json`, `team_history.json` (plus `resumes/` PDFs)
+  - `data/finance/`: `budgets.json`, `invoices.json`, `expenses.json`, `salary_increments.json`, `payroll_runs.json`, `payroll_entries.json`
+  - `data/law/`: `contracts.json`, `compliance_items.json`
+  - `data/admin/`: `assets.json`, `tickets.json`, `announcements.json`
+  - `data/system/`: `audit_logs.json`, `refresh_tokens.json`, `chat_messages.json`
+- **Modular Code Layout**: Domain types live in `lib/types/`, RBAC guards in `lib/rbac/`, repositories in `lib/db/repositories/`, and seeds in `lib/db/seed/`.
+- **Modules**: `/dashboard` (Org KPIs & Announcements), `/projects` (B2B/B2C Pipelines & IT Production Incidents), `/tasks` (Kanban & Task Creation), `/employees` (PDF Resumes & Directory), `/hr` (Staffing Desk, Salary Increments, Leaves & WFH), `/finance` (P&L, Tiered Approvals, Invoices/Payroll CSV), `/law` (B2B/B2C Contracts & DPDP/GDPR/SOC2 Compliance), `/admin-ops` (MDM Assets, Facilities & Helpdesk Tickets), `/chat` (Team & 1:1 Chat), `/access-control` (Role Pyramid).
 - **Oracle DDL Schema**: [oracle/schema.sql](oracle/schema.sql).
 - **Export `/data` to Oracle SQL**:
   ```bash

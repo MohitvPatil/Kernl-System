@@ -5,10 +5,24 @@ import Link from "next/link";
 import ProtectedRoute from "@/components/auth/ProtectedRoute";
 import Navbar from "@/components/ui/Navbar";
 import useAuth from "@/hooks/useAuth";
-import { canUpdateTask } from "@/lib/rbac";
+import { canUpdateTask, hasPermission } from "@/lib/rbac";
 import toast from "react-hot-toast";
+import { Plus, X } from "lucide-react";
 
 type TaskStatus = "TODO" | "IN_PROGRESS" | "REVIEW" | "COMPLETED";
+
+interface ProjectOption {
+  id: string;
+  title: string;
+  departmentCode: string;
+}
+
+interface EmployeeOption {
+  id: string;
+  name: string;
+  departmentCode: string;
+  position: string;
+}
 
 interface TaskItem {
   id: string;
@@ -33,17 +47,64 @@ const COLUMNS: { id: TaskStatus; title: string }[] = [
 export default function TasksPage() {
   const { user } = useAuth();
   const [tasks, setTasks] = useState<TaskItem[]>([]);
+  const [projects, setProjects] = useState<ProjectOption[]>([]);
+  const [employees, setEmployees] = useState<EmployeeOption[]>([]);
   const [loading, setLoading] = useState(true);
+  const [modalOpen, setModalOpen] = useState(false);
+  const [taskForm, setTaskForm] = useState({
+    projectId: "",
+    title: "",
+    description: "",
+    priority: "MEDIUM",
+    dueDate: "",
+    assignedToId: "",
+  });
 
   const loadTasks = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await fetch("/api/tasks");
-      if (res.ok) setTasks(await res.json());
+      const [tRes, pRes, eRes] = await Promise.all([
+        fetch("/api/tasks"),
+        fetch("/api/projects"),
+        fetch("/api/employees"),
+      ]);
+      if (tRes.ok) setTasks(await tRes.json());
+      if (pRes.ok) {
+        const pData = await pRes.json();
+        setProjects(Array.isArray(pData) ? pData : []);
+      }
+      if (eRes.ok) {
+        const eData = await eRes.json();
+        setEmployees(Array.isArray(eData) ? eData : []);
+      }
     } finally {
       setLoading(false);
     }
   }, []);
+
+  const canCreateTask = user ? hasPermission(user, "tasks:create") : false;
+
+  const handleCreateTask = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const res = await fetch("/api/tasks", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        ...taskForm,
+        assignedToId: taskForm.assignedToId || null,
+        dueDate: taskForm.dueDate || null,
+      }),
+    });
+    const body = await res.json();
+    if (!res.ok) {
+      toast.error(body.message || "Could not create task");
+      return;
+    }
+    toast.success(`Created "${body.title}"`);
+    setModalOpen(false);
+    setTaskForm({ projectId: projects[0]?.id || "", title: "", description: "", priority: "MEDIUM", dueDate: "", assignedToId: "" });
+    await loadTasks();
+  };
 
   useEffect(() => {
     loadTasks();
@@ -80,7 +141,107 @@ export default function TasksPage() {
                 Department-scoped tasks from `/data/tasks.json`.
               </p>
             </div>
+            {canCreateTask && projects.length > 0 && (
+              <button
+                onClick={() => {
+                  setTaskForm((prev) => ({
+                    ...prev,
+                    projectId: prev.projectId || projects[0]?.id || "",
+                  }));
+                  setModalOpen(true);
+                }}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-gray-900 px-4 py-2 text-xs font-bold text-white hover:bg-gray-800 dark:bg-white dark:text-gray-900"
+              >
+                <Plus size={14} /> New Task
+              </button>
+            )}
           </div>
+
+          {modalOpen && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-sm">
+              <div className="w-full max-w-md rounded-2xl border border-gray-200 bg-white shadow-2xl dark:border-gray-800 dark:bg-gray-950">
+                <div className="flex items-center justify-between border-b border-gray-100 px-6 py-4 dark:border-gray-800">
+                  <h2 className="text-sm font-bold text-gray-900 dark:text-white">
+                    Create Department Task
+                  </h2>
+                  <button onClick={() => setModalOpen(false)} className="text-gray-400">
+                    <X size={16} />
+                  </button>
+                </div>
+                <form onSubmit={handleCreateTask} className="space-y-3 px-6 py-5">
+                  <select
+                    value={taskForm.projectId}
+                    onChange={(e) => setTaskForm({ ...taskForm, projectId: e.target.value })}
+                    className="w-full rounded-xl border border-gray-200 px-3 py-2 text-sm dark:border-gray-800 dark:bg-gray-900 dark:text-white"
+                    required
+                  >
+                    {projects.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.title} ({p.departmentCode})
+                      </option>
+                    ))}
+                  </select>
+                  <input
+                    type="text"
+                    placeholder="Task Title *"
+                    value={taskForm.title}
+                    onChange={(e) => setTaskForm({ ...taskForm, title: e.target.value })}
+                    className="w-full rounded-xl border border-gray-200 px-3 py-2 text-sm dark:border-gray-800 dark:bg-gray-900 dark:text-white"
+                    required
+                  />
+                  <div className="grid grid-cols-2 gap-3">
+                    <select
+                      value={taskForm.priority}
+                      onChange={(e) => setTaskForm({ ...taskForm, priority: e.target.value })}
+                      className="rounded-xl border border-gray-200 px-3 py-2 text-sm dark:border-gray-800 dark:bg-gray-900 dark:text-white"
+                    >
+                      <option value="LOW">LOW</option>
+                      <option value="MEDIUM">MEDIUM</option>
+                      <option value="HIGH">HIGH</option>
+                      <option value="URGENT">URGENT</option>
+                    </select>
+                    <input
+                      type="date"
+                      value={taskForm.dueDate}
+                      onChange={(e) => setTaskForm({ ...taskForm, dueDate: e.target.value })}
+                      className="rounded-xl border border-gray-200 px-3 py-2 text-sm dark:border-gray-800 dark:bg-gray-900 dark:text-white"
+                    />
+                  </div>
+                  <select
+                    value={taskForm.assignedToId}
+                    onChange={(e) => setTaskForm({ ...taskForm, assignedToId: e.target.value })}
+                    className="w-full rounded-xl border border-gray-200 px-3 py-2 text-sm dark:border-gray-800 dark:bg-gray-900 dark:text-white"
+                  >
+                    <option value="">Unassigned</option>
+                    {employees.map((emp) => (
+                      <option key={emp.id} value={emp.id}>
+                        {emp.name} ({emp.departmentCode} · {emp.position})
+                      </option>
+                    ))}
+                  </select>
+                  <textarea
+                    rows={2}
+                    placeholder="Description (optional)"
+                    value={taskForm.description}
+                    onChange={(e) => setTaskForm({ ...taskForm, description: e.target.value })}
+                    className="w-full rounded-xl border border-gray-200 px-3 py-2 text-sm dark:border-gray-800 dark:bg-gray-900 dark:text-white"
+                  />
+                  <div className="flex justify-end gap-2 pt-2">
+                    <button
+                      type="button"
+                      onClick={() => setModalOpen(false)}
+                      className="rounded-xl px-4 py-2 text-sm text-gray-500 hover:bg-gray-100"
+                    >
+                      Cancel
+                    </button>
+                    <button className="rounded-xl bg-gray-900 px-5 py-2 text-sm font-bold text-white dark:bg-white dark:text-gray-900">
+                      Create Task
+                    </button>
+                  </div>
+                </form>
+              </div>
+            </div>
+          )}
 
           {loading ? (
             <div className="rounded-2xl border border-gray-200 bg-white p-10 text-center text-sm text-gray-400 dark:border-gray-800 dark:bg-gray-900">

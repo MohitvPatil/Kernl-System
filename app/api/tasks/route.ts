@@ -103,6 +103,7 @@ export async function POST(req: Request) {
       priority: body.priority,
       status: body.status,
       dueDate: body.dueDate ? new Date(body.dueDate).toISOString() : null,
+      completedAt: body.status === "COMPLETED" ? new Date().toISOString() : null,
       order: existingTasks.length,
       assignedToId: body.assignedToId ?? null,
       createdById: actor.id,

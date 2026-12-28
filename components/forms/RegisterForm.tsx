@@ -1,13 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
 import { register } from "@/services/authService";
 import toast from "react-hot-toast";
 import { Eye, EyeOff, IdCard, Mail, Lock, AlertCircle } from "lucide-react";
 
 export default function RegisterForm() {
-  const router = useRouter();
   const [employeeId, setEmployeeId] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -33,7 +31,7 @@ export default function RegisterForm() {
       // Name is auto-fetched from the employee database on the server
       const result = await register({ name: "", email, employeeId, password });
       toast.success(`Welcome! ${result.user?.name || "Account"} created successfully.`);
-      router.push("/dashboard");
+      window.location.assign("/dashboard");
     } catch (err: any) {
       const msg =
         err?.response?.data?.message ||
@@ -80,7 +78,7 @@ export default function RegisterForm() {
           <Mail size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
           <input
             type="email"
-            placeholder="you@company.com"
+            placeholder="firstname@kernl.it"
             className="w-full rounded-xl border border-gray-200 py-3 pl-10 pr-4 text-sm outline-none focus:border-gray-900 focus:ring-1 focus:ring-gray-900 transition-all"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
@@ -122,7 +120,7 @@ export default function RegisterForm() {
       </button>
 
       <p className="text-center text-xs text-gray-400">
-        Your name and profile will be auto-filled from the company employee database.
+        Don&apos;t have an Employee ID or credentials? Ask your System Admin.
       </p>
     </form>
   );

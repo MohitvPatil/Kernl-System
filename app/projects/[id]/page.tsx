@@ -42,6 +42,14 @@ interface ProjectDetailResponse {
   health: ProjectHealth;
   progress: number;
   ownerId: string;
+  financeSummary?: {
+    contractValue: number;
+    collectedRevenue: number;
+    pendingReceivables: number;
+    approvedExpenses: number;
+    netMargin: number;
+    invoiceCount: number;
+  } | null;
   members: Array<{
     id: string;
     userId: string;
@@ -98,6 +106,7 @@ export default function ProjectDetailsPage({ params }: { params: Promise<{ id: s
   const [taskModal, setTaskModal] = useState(false);
   const [employeesModal, setEmployeesModal] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [taskFilter, setTaskFilter] = useState<"ALL" | "COMPLETED" | "ON_IT" | "SCHEDULED">("ALL");
 
   const loadProject = useCallback(async () => {
     try {
@@ -186,6 +195,20 @@ export default function ProjectDetailsPage({ params }: { params: Promise<{ id: s
       toast.error(err.message || "Failed to update member");
       return;
     }
+    toast.success("Team assignment updated");
+    await loadProject();
+  };
+
+  const handleRemoveMember = async (userId: string) => {
+    const res = await fetch(`/api/projects/${id}/members?userId=${encodeURIComponent(userId)}`, {
+      method: "DELETE",
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      toast.error(data.message || "Failed to remove member");
+      return;
+    }
+    toast.success("Removed from team (employee teamStatus reset to null)");
     await loadProject();
   };
 
@@ -273,6 +296,7 @@ export default function ProjectDetailsPage({ params }: { params: Promise<{ id: s
                 members={project.members}
                 onUpdateMember={handleUpdateMember}
                 onAddMember={handleUpdateMember}
+                onRemoveMember={handleRemoveMember}
                 onClose={() => setEmployeesModal(false)}
               />
             )}
@@ -331,22 +355,31 @@ export default function ProjectDetailsPage({ params }: { params: Promise<{ id: s
                       {project.description}
                     </p>
                   </div>
-                  {canManage && (
-                    <div className="flex items-center gap-2">
-                      <button
-                        onClick={() => setModal(true)}
-                        className="rounded-lg border border-gray-200 bg-white px-4 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300"
-                      >
-                        Edit Project
-                      </button>
-                      <button
-                        onClick={() => setShowDeleteConfirm(true)}
-                        className="rounded-lg border border-red-100 bg-white px-4 py-2 text-sm font-medium text-red-600 transition hover:bg-red-50 dark:border-red-900/30 dark:bg-red-900/20"
-                      >
-                        Delete
-                      </button>
-                    </div>
-                  )}
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Link
+                      href={`/chat?roomType=PROJECT&projectId=${project.id}`}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 py-2 text-xs font-semibold text-gray-800 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:text-white"
+                    >
+                      <MessageSquare size={13} />
+                      Team Chat
+                    </Link>
+                    {canManage && (
+                      <>
+                        <button
+                          onClick={() => setModal(true)}
+                          className="rounded-lg border border-gray-200 bg-white px-4 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300"
+                        >
+                          Edit Project
+                        </button>
+                        <button
+                          onClick={() => setShowDeleteConfirm(true)}
+                          className="rounded-lg border border-red-100 bg-white px-4 py-2 text-sm font-medium text-red-600 transition hover:bg-red-50 dark:border-red-900/30 dark:bg-red-900/20"
+                        >
+                          Delete
+                        </button>
+                      </>
+                    )}
+                  </div>
                 </div>
 
                 <div className="mt-8 grid grid-cols-2 gap-6 border-t border-gray-100 pt-6 dark:border-gray-800 sm:grid-cols-4">
@@ -394,7 +427,7 @@ export default function ProjectDetailsPage({ params }: { params: Promise<{ id: s
               <div className="grid grid-cols-1 gap-8 lg:grid-cols-3">
                 <div className="space-y-8 lg:col-span-2">
                   <section className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm dark:border-gray-800 dark:bg-gray-900">
-                    <div className="mb-4 flex items-center justify-between">
+                    <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                       <div className="flex items-center gap-3">
                         <h2 className="text-base font-semibold text-gray-900 dark:text-white">
                           Project Tasks
@@ -404,14 +437,43 @@ export default function ProjectDetailsPage({ params }: { params: Promise<{ id: s
                           {project.tasks.length} Done
                         </span>
                       </div>
-                      {canCreateTask && (
-                        <button
-                          onClick={() => setTaskModal(true)}
-                          className="flex items-center gap-1 text-xs font-medium text-blue-600 hover:text-blue-700"
-                        >
-                          <Plus size={14} /> Add Task
-                        </button>
-                      )}
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {[
+                          { id: "ALL", label: `All (${project.tasks.length})` },
+                          {
+                            id: "COMPLETED",
+                            label: `Completed (${project.tasks.filter((t) => t.status === "COMPLETED").length})`,
+                          },
+                          {
+                            id: "ON_IT",
+                            label: `On It (${project.tasks.filter((t) => t.status === "IN_PROGRESS" || t.status === "REVIEW").length})`,
+                          },
+                          {
+                            id: "SCHEDULED",
+                            label: `Scheduled (${project.tasks.filter((t) => t.status === "TODO").length})`,
+                          },
+                        ].map((f) => (
+                          <button
+                            key={f.id}
+                            onClick={() => setTaskFilter(f.id as typeof taskFilter)}
+                            className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold ${
+                              taskFilter === f.id
+                                ? "bg-gray-900 text-white dark:bg-white dark:text-gray-900"
+                                : "bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300"
+                            }`}
+                          >
+                            {f.label}
+                          </button>
+                        ))}
+                        {canCreateTask && (
+                          <button
+                            onClick={() => setTaskModal(true)}
+                            className="ml-2 flex items-center gap-1 text-xs font-semibold text-blue-600 hover:text-blue-700"
+                          >
+                            <Plus size={14} /> Add Task
+                          </button>
+                        )}
+                      </div>
                     </div>
 
                     {project.tasks.length === 0 ? (
@@ -420,7 +482,15 @@ export default function ProjectDetailsPage({ params }: { params: Promise<{ id: s
                       </div>
                     ) : (
                       <div className="space-y-3">
-                        {project.tasks.map((task) => {
+                        {project.tasks
+                          .filter((task) => {
+                            if (taskFilter === "COMPLETED") return task.status === "COMPLETED";
+                            if (taskFilter === "ON_IT")
+                              return task.status === "IN_PROGRESS" || task.status === "REVIEW";
+                            if (taskFilter === "SCHEDULED") return task.status === "TODO";
+                            return true;
+                          })
+                          .map((task) => {
                           const canToggle = user ? canUpdateTask(user, task) : false;
                           return (
                             <div
@@ -591,6 +661,56 @@ export default function ProjectDetailsPage({ params }: { params: Promise<{ id: s
                       ))}
                     </div>
                   </section>
+
+                  {project.financeSummary && (
+                    <section className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm dark:border-gray-800 dark:bg-gray-900">
+                      <div className="mb-4 flex items-center justify-between">
+                        <h2 className="text-base font-semibold text-gray-900 dark:text-white">
+                          Project Client Finance
+                        </h2>
+                        <Link
+                          href="/finance"
+                          className="text-xs font-semibold text-blue-600 hover:underline"
+                        >
+                          Finance Desk →
+                        </Link>
+                      </div>
+                      <div className="space-y-3 text-xs">
+                        <div className="flex justify-between">
+                          <span className="text-gray-500">Client Contract Value</span>
+                          <span className="font-bold text-gray-900 dark:text-white">
+                            ₹{project.financeSummary.contractValue.toLocaleString("en-IN")}
+                          </span>
+                        </div>
+                        <div className="flex justify-between">
+                          <span className="text-gray-500">Collected from Client</span>
+                          <span className="font-bold text-emerald-600">
+                            ₹{project.financeSummary.collectedRevenue.toLocaleString("en-IN")}
+                          </span>
+                        </div>
+                        <div className="flex justify-between">
+                          <span className="text-gray-500">Pending Receivables</span>
+                          <span className="font-bold text-amber-600">
+                            ₹{project.financeSummary.pendingReceivables.toLocaleString("en-IN")}
+                          </span>
+                        </div>
+                        <div className="flex justify-between">
+                          <span className="text-gray-500">Approved Project Expenses</span>
+                          <span className="font-bold text-red-600">
+                            ₹{project.financeSummary.approvedExpenses.toLocaleString("en-IN")}
+                          </span>
+                        </div>
+                        <div className="flex justify-between border-t border-gray-100 pt-2.5 dark:border-gray-800">
+                          <span className="font-semibold text-gray-700 dark:text-gray-300">
+                            Net Project Cash Margin
+                          </span>
+                          <span className="font-bold text-gray-900 dark:text-white">
+                            ₹{project.financeSummary.netMargin.toLocaleString("en-IN")}
+                          </span>
+                        </div>
+                      </div>
+                    </section>
+                  )}
                 </div>
               </div>
             </main>

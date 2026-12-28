@@ -6,7 +6,14 @@ import ProtectedRoute from "@/components/auth/ProtectedRoute";
 import Navbar from "@/components/ui/Navbar";
 import useAuth from "@/hooks/useAuth";
 import type { EmployeeView } from "@/lib/org-types";
-import { ROLE_META, canAccessControlConsole, getControlledDepartments, isGlobalController } from "@/lib/rbac";
+import {
+  ROLE_META,
+  canAccessControlConsole,
+  canPostAnnouncement,
+  getControlledDepartments,
+  isGlobalController,
+} from "@/lib/rbac";
+import toast from "react-hot-toast";
 import {
   Users,
   CalendarDays,
@@ -15,7 +22,22 @@ import {
   Bell,
   ShieldCheck,
   Building2,
+  Megaphone,
+  Pin,
+  Plus,
+  X,
 } from "lucide-react";
+
+interface AnnouncementItem {
+  id: string;
+  title: string;
+  body: string;
+  departmentCode: string;
+  pinned: boolean;
+  createdAt: string;
+  authorName?: string;
+  authorRole?: string;
+}
 
 interface ProjectItem {
   id: string;
@@ -151,22 +173,60 @@ export default function DashboardPage() {
   const { user } = useAuth();
   const [projects, setProjects] = useState<ProjectItem[]>([]);
   const [employees, setEmployees] = useState<EmployeeView[]>([]);
+  const [announcements, setAnnouncements] = useState<AnnouncementItem[]>([]);
   const [departmentsCount, setDepartmentsCount] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [annModal, setAnnModal] = useState(false);
+  const [annForm, setAnnForm] = useState({
+    title: "",
+    body: "",
+    departmentCode: "ALL",
+    pinned: false,
+  });
+
+  const loadAnnouncements = async () => {
+    const r = await fetch("/api/announcements");
+    if (r.ok) {
+      const data = await r.json();
+      setAnnouncements(Array.isArray(data) ? data : []);
+    }
+  };
 
   useEffect(() => {
     Promise.all([
       fetch("/api/projects").then((r) => (r.ok ? r.json() : [])),
       fetch("/api/employees").then((r) => (r.ok ? r.json() : [])),
       fetch("/api/departments").then((r) => (r.ok ? r.json() : [])),
+      fetch("/api/announcements").then((r) => (r.ok ? r.json() : [])),
     ])
-      .then(([projData, empData, deptData]) => {
+      .then(([projData, empData, deptData, annData]) => {
         setProjects(Array.isArray(projData) ? projData : []);
         setEmployees(Array.isArray(empData) ? empData : []);
         setDepartmentsCount(Array.isArray(deptData) ? deptData.length : 0);
+        setAnnouncements(Array.isArray(annData) ? annData : []);
       })
       .finally(() => setLoading(false));
   }, []);
+
+  const canPost = user ? canPostAnnouncement(user) : false;
+
+  const handlePostAnnouncement = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const res = await fetch("/api/announcements", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(annForm),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      toast.error(data.message || "Could not post announcement");
+      return;
+    }
+    toast.success("Announcement published");
+    setAnnModal(false);
+    setAnnForm({ title: "", body: "", departmentCode: "ALL", pinned: false });
+    await loadAnnouncements();
+  };
 
   const planning = projects.filter((p) => p.state === "PLANNING");
   const ongoing = projects.filter((p) => p.state === "ONGOING");
@@ -231,6 +291,133 @@ export default function DashboardPage() {
               </div>
             ))}
           </div>
+
+          {/* Announcements Feed */}
+          <section className="mb-8 rounded-2xl border border-gray-200 bg-white p-5 shadow-sm dark:border-gray-800 dark:bg-gray-900">
+            <div className="mb-4 flex items-center justify-between">
+              <h2 className="flex items-center gap-2 text-sm font-bold text-gray-900 dark:text-white">
+                <Megaphone size={16} className="text-blue-600" />
+                Company &amp; Department Announcements
+              </h2>
+              {canPost && (
+                <button
+                  onClick={() => {
+                    setAnnForm({
+                      title: "",
+                      body: "",
+                      departmentCode: isGlobalController(user!) ? "ALL" : user!.departmentCode,
+                      pinned: false,
+                    });
+                    setAnnModal(true);
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-gray-900 px-3 py-1.5 text-xs font-bold text-white hover:bg-gray-800 dark:bg-white dark:text-gray-900"
+                >
+                  <Plus size={13} /> Post Notice
+                </button>
+              )}
+            </div>
+            {announcements.length === 0 ? (
+              <p className="text-xs text-gray-400">No announcements posted yet.</p>
+            ) : (
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                {announcements.slice(0, 4).map((ann) => (
+                  <div
+                    key={ann.id}
+                    className={`rounded-xl border p-4 ${
+                      ann.pinned
+                        ? "border-blue-200 bg-blue-50/40 dark:border-blue-900/40 dark:bg-blue-950/20"
+                        : "border-gray-100 bg-gray-50/50 dark:border-gray-800 dark:bg-gray-950/50"
+                    }`}
+                  >
+                    <div className="mb-1.5 flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1 rounded bg-gray-900 px-2 py-0.5 text-[10px] font-bold text-white dark:bg-gray-800">
+                        {ann.pinned && <Pin size={10} />}
+                        {ann.departmentCode === "ALL" ? "ORG-WIDE" : ann.departmentCode}
+                      </span>
+                      <span className="text-[11px] text-gray-400">{fmt(ann.createdAt)}</span>
+                    </div>
+                    <h3 className="text-sm font-bold text-gray-900 dark:text-white">
+                      {ann.title}
+                    </h3>
+                    <p className="mt-1 text-xs leading-relaxed text-gray-600 dark:text-gray-300">
+                      {ann.body}
+                    </p>
+                    <p className="mt-2 text-[11px] font-medium text-gray-400">
+                      — {ann.authorName || "Executive Office"}{" "}
+                      {ann.authorRole ? `(${ann.authorRole})` : ""}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+
+          {annModal && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-sm">
+              <div className="w-full max-w-md rounded-2xl border border-gray-200 bg-white shadow-2xl dark:border-gray-800 dark:bg-gray-950">
+                <div className="flex items-center justify-between border-b border-gray-100 px-6 py-4 dark:border-gray-800">
+                  <h2 className="text-sm font-bold text-gray-900 dark:text-white">
+                    Publish Announcement
+                  </h2>
+                  <button onClick={() => setAnnModal(false)} className="text-gray-400">
+                    <X size={16} />
+                  </button>
+                </div>
+                <form onSubmit={handlePostAnnouncement} className="space-y-3 px-6 py-5">
+                  <input
+                    type="text"
+                    placeholder="Headline *"
+                    value={annForm.title}
+                    onChange={(e) => setAnnForm({ ...annForm, title: e.target.value })}
+                    className="w-full rounded-xl border border-gray-200 px-3 py-2 text-sm dark:border-gray-800 dark:bg-gray-900 dark:text-white"
+                    required
+                  />
+                  <div className="grid grid-cols-2 gap-3">
+                    <select
+                      value={annForm.departmentCode}
+                      onChange={(e) => setAnnForm({ ...annForm, departmentCode: e.target.value })}
+                      className="rounded-xl border border-gray-200 px-3 py-2 text-sm dark:border-gray-800 dark:bg-gray-900 dark:text-white"
+                    >
+                      {user && isGlobalController(user) && <option value="ALL">ALL (Org-Wide)</option>}
+                      <option value="IT">IT</option>
+                      <option value="HR">HR</option>
+                      <option value="LAW">LAW</option>
+                      <option value="FINANCE">FINANCE</option>
+                      <option value="ADMIN">ADMIN</option>
+                    </select>
+                    <label className="flex items-center gap-2 rounded-xl border border-gray-200 px-3 py-2 text-xs font-semibold text-gray-700 dark:border-gray-800 dark:text-gray-300">
+                      <input
+                        type="checkbox"
+                        checked={annForm.pinned}
+                        onChange={(e) => setAnnForm({ ...annForm, pinned: e.target.checked })}
+                      />
+                      Pin Notice
+                    </label>
+                  </div>
+                  <textarea
+                    rows={3}
+                    placeholder="Announcement details *"
+                    value={annForm.body}
+                    onChange={(e) => setAnnForm({ ...annForm, body: e.target.value })}
+                    className="w-full rounded-xl border border-gray-200 px-3 py-2 text-sm dark:border-gray-800 dark:bg-gray-900 dark:text-white"
+                    required
+                  />
+                  <div className="flex justify-end gap-2 pt-2">
+                    <button
+                      type="button"
+                      onClick={() => setAnnModal(false)}
+                      className="rounded-xl px-4 py-2 text-sm text-gray-500 hover:bg-gray-100"
+                    >
+                      Cancel
+                    </button>
+                    <button className="rounded-xl bg-gray-900 px-5 py-2 text-sm font-bold text-white dark:bg-white dark:text-gray-900">
+                      Publish
+                    </button>
+                  </div>
+                </form>
+              </div>
+            </div>
+          )}
 
           {/* Ongoing */}
           <section className="mb-10">

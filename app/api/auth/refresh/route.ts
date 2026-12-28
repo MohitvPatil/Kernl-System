@@ -4,12 +4,13 @@ import {
   authCookies,
   generateToken,
   hashToken,
+  isSecureCookieRequest,
   toPublicUser,
   verifyRefreshToken,
 } from "@/lib/auth";
 import { refreshTokensRepo, usersRepo } from "@/lib/db/repositories";
 
-export async function POST() {
+export async function POST(req: Request) {
   const cookieStore = await cookies();
   const refreshToken = cookieStore.get(authCookies.refresh)?.value;
   if (!refreshToken) {
@@ -33,7 +34,7 @@ export async function POST() {
     });
     response.cookies.set(authCookies.access, generateToken(user.id, user.systemRole), {
       httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
+      secure: isSecureCookieRequest(req),
       sameSite: "lax",
       path: "/",
       maxAge: 7 * 24 * 60 * 60,

@@ -12,6 +12,7 @@ import {
   departmentsRepo,
   projectMembersRepo,
   projectsRepo,
+  tasksRepo,
   usersRepo,
 } from "@/lib/db/repositories";
 import type { EmployeeView } from "@/lib/org-types";
@@ -31,12 +32,14 @@ export async function GET(req: Request) {
   const { searchParams } = new URL(req.url);
   const deptFilter = searchParams.get("department")?.trim().toUpperCase();
   const roleFilter = searchParams.get("role")?.trim().toUpperCase();
+  const teamStatusFilter = searchParams.get("teamStatus")?.trim().toLowerCase();
 
-  const [users, departments, projects, members] = await Promise.all([
+  const [users, departments, projects, members, tasks] = await Promise.all([
     usersRepo.listAll(),
     departmentsRepo.list(),
     projectsRepo.list(),
     projectMembersRepo.listAll(),
+    tasksRepo.list(),
   ]);
 
   const deptMap = new Map(departments.map((d) => [d.code, d.name]));
@@ -46,12 +49,22 @@ export async function GET(req: Request) {
     .filter((u) => u.status !== "OFFBOARDED")
     .filter((u) => (deptFilter ? u.departmentCode.toUpperCase() === deptFilter : true))
     .filter((u) => (roleFilter ? u.systemRole.toUpperCase() === roleFilter : true))
+    .filter((u) => {
+      if (teamStatusFilter === "null" || teamStatusFilter === "unassigned") {
+        return u.teamStatus === null;
+      }
+      if (teamStatusFilter === "assigned") {
+        return u.teamStatus !== null;
+      }
+      return true;
+    })
     .map((u) => {
       const canSeeSensitive = canViewSensitiveEmployeeData(actor, u);
       const userProjects = members
         .filter((m) => m.userId === u.id)
         .map((m) => projectMap.get(m.projectId))
         .filter((t): t is string => Boolean(t));
+      const userTasks = tasks.filter((t) => t.assignedToId === u.id);
 
       return {
         id: u.id,
@@ -74,6 +87,17 @@ export async function GET(req: Request) {
         sensitiveRestricted: !canSeeSensitive,
         projects: userProjects,
         imageUrl: u.imageUrl,
+        teamStatus: u.teamStatus ?? null,
+        currentProjectId: u.currentProjectId ?? null,
+        currentTeamPosition: u.currentTeamPosition ?? null,
+        teamHistory: u.teamHistory ?? [],
+        resumeFileName: u.resumeFileName ?? null,
+        resumeUploadedAt: u.resumeUploadedAt ?? null,
+        taskStats: {
+          completed: userTasks.filter((t) => t.status === "COMPLETED").length,
+          onIt: userTasks.filter((t) => t.status === "IN_PROGRESS" || t.status === "REVIEW").length,
+          scheduled: userTasks.filter((t) => t.status === "TODO").length,
+        },
       };
     });
 

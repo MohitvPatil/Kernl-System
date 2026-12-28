@@ -14,7 +14,6 @@ import {
   controlsDepartment,
   getAssignableRoles,
   getControlledDepartments,
-  getRoleRank,
   isGlobalController,
 } from "@/lib/rbac";
 import toast from "react-hot-toast";
@@ -1027,7 +1026,7 @@ export default function AccessControlPage() {
                 </div>
                 <input
                   type="email"
-                  placeholder="name@kernl.local"
+                  placeholder="firstname@kernl.it"
                   value={provisionForm.email}
                   onChange={(e) => setProvisionForm({ ...provisionForm, email: e.target.value })}
                   className="w-full rounded-xl border border-gray-200 px-3 py-2 text-sm dark:border-gray-800 dark:bg-gray-900 dark:text-white"
