@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { apiError, handleApiError, isApiResponse, requireUser } from "@/lib/api";
 import { announcementsRepo, auditRepo, usersRepo } from "@/lib/db/repositories";
-import { canPostAnnouncement } from "@/lib/rbac";
+import { canPostAnnouncement, controlsDepartment, isAuditor, isGlobalController } from "@/lib/rbac";
 
 const createAnnouncementSchema = z.object({
   title: z.string().min(3).max(240),
@@ -21,8 +21,17 @@ export async function GET() {
   ]);
   const userMap = new Map(users.map((u) => [u.id, u]));
 
+  const visible = list.filter(
+    (a) =>
+      a.departmentCode === "ALL" ||
+      a.departmentCode === actor.departmentCode ||
+      isGlobalController(actor) ||
+      isAuditor(actor) ||
+      controlsDepartment(actor, a.departmentCode)
+  );
+
   return NextResponse.json(
-    list.map((a) => ({
+    visible.map((a) => ({
       ...a,
       authorName: userMap.get(a.authorId)?.name ?? "Leadership",
       authorRole: userMap.get(a.authorId)?.systemRole ?? "CEO",

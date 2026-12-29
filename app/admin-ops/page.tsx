@@ -14,6 +14,7 @@ import type {
   ServiceTicketStatus,
 } from "@/lib/org-types";
 import { canManageAdminOps } from "@/lib/rbac";
+import AdminExtendedTabs from "@/components/ems/AdminExtendedTabs";
 import toast from "react-hot-toast";
 import {
   Building,
@@ -40,7 +41,7 @@ interface TicketItem extends AdminTicketRecord {
 
 export default function AdminOpsPage() {
   const { user } = useAuth();
-  const [tab, setTab] = useState<"tickets" | "assets">("tickets");
+  const [tab, setTab] = useState<"tickets" | "assets" | "facilities">("tickets");
   const [tickets, setTickets] = useState<TicketItem[]>([]);
   const [assets, setAssets] = useState<AssetItem[]>([]);
   const [employees, setEmployees] = useState<EmployeeView[]>([]);
@@ -234,6 +235,16 @@ export default function AdminOpsPage() {
             >
               Devices &amp; MDM Assets ({assets.length})
             </button>
+            <button
+              onClick={() => setTab("facilities")}
+              className={`rounded-lg px-4 py-2 text-xs font-bold ${
+                tab === "facilities"
+                  ? "bg-gray-900 text-white dark:bg-white dark:text-gray-900"
+                  : "text-gray-500 hover:bg-gray-100 dark:text-gray-400"
+              }`}
+            >
+              Rooms, Visitors &amp; Travel
+            </button>
           </div>
 
           {loading ? (
@@ -300,6 +311,8 @@ export default function AdminOpsPage() {
                 </div>
               ))}
             </div>
+          ) : tab === "facilities" ? (
+            <AdminExtendedTabs canManageAdmin={isAdminOps} />
           ) : (
             <div className="overflow-x-auto rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900">
               <table className="w-full text-left text-xs">

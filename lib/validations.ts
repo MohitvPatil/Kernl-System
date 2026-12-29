@@ -4,8 +4,11 @@ export const SYSTEM_ROLE_VALUES = [
   "ADMIN",
   "CEO",
   "CXO",
+  "AUDITOR",
   "DIRECTOR",
+  "SENIOR_MANAGER",
   "MANAGER",
+  "TEAM_LEAD",
   "SENIOR",
   "MID",
   "JUNIOR",
@@ -84,7 +87,16 @@ export const projectSchema = z.object({
   progress: z.number().int().min(0).max(100).optional(),
 });
 
-export const projectUpdateSchema = projectSchema.partial();
+export const projectUpdateSchema = z.object({
+  title: z.string().min(2).max(120).optional(),
+  description: z.string().max(2000).optional().nullable(),
+  departmentCode: z.string().min(2).max(32).optional(),
+  assignedAt: z.string().optional(),
+  deadline: z.string().optional().nullable(),
+  state: z.enum(["PLANNING", "ONGOING", "ON_HOLD", "COMPLETED"]).optional(),
+  health: z.enum(["On Track", "At Risk", "Completed"]).optional(),
+  progress: z.number().int().min(0).max(100).optional(),
+});
 
 export const taskSchema = z.object({
   title: z.string().min(2).max(160),
@@ -96,7 +108,14 @@ export const taskSchema = z.object({
   assignedToId: z.string().min(1).optional().nullable(),
 });
 
-export const taskUpdateSchema = taskSchema.partial().extend({
+export const taskUpdateSchema = z.object({
+  title: z.string().min(2).max(160).optional(),
+  description: z.string().max(4000).optional().nullable(),
+  priority: z.enum(["LOW", "MEDIUM", "HIGH", "URGENT"]).optional(),
+  status: z.enum(["TODO", "IN_PROGRESS", "REVIEW", "COMPLETED"]).optional(),
+  dueDate: z.string().optional().nullable(),
+  projectId: z.string().min(1).optional(),
+  assignedToId: z.string().min(1).optional().nullable(),
   order: z.number().int().min(0).optional(),
 });
 
@@ -119,4 +138,30 @@ export const orgSettingsUpdateSchema = z.object({
   databaseTarget: z.enum(["JSON_DATA_STORE", "ORACLE_FREE_TIER"]).optional(),
   enforceDepartmentIsolation: z.boolean().optional(),
   restrictInternDeletes: z.boolean().optional(),
+  workingHoursStart: z.string().max(10).optional(),
+  workingHoursEnd: z.string().max(10).optional(),
+  requireMfaForExecutives: z.boolean().optional(),
+});
+
+export const positionCreateSchema = z.object({
+  code: z.string().min(2).max(40),
+  title: z.string().min(2).max(160),
+  departmentCode: z.string().min(2).max(32),
+  level: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(5), z.literal(6)]),
+  defaultSystemRole: z.enum(SYSTEM_ROLE_VALUES),
+  description: z.string().max(500).optional().default(""),
+  active: z.boolean().optional().default(true),
+});
+
+export const positionUpdateSchema = positionCreateSchema.omit({ code: true }).partial();
+
+export const branchCreateSchema = z.object({
+  code: z.string().min(2).max(24),
+  name: z.string().min(2).max(160),
+  city: z.string().min(2).max(80),
+  country: z.string().min(2).max(80).default("India"),
+  timezone: z.string().min(2).max(60).default("Asia/Kolkata"),
+  address: z.string().min(2).max(400),
+  isHeadquarters: z.boolean().optional().default(false),
+  active: z.boolean().optional().default(true),
 });

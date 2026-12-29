@@ -4,10 +4,11 @@ import type {
   ProjectMemberRecord,
   ProjectRecord,
   TaskRecord,
+  UserRow,
 } from "@/lib/org-types";
 import { NOW_ISO, addSeedDays } from "./shared";
 
-export function buildItSeedData(): {
+export function buildItSeedData(rosterUsers: UserRow[]): {
   projects: ProjectRecord[];
   projectMembers: ProjectMemberRecord[];
   tasks: TaskRecord[];
@@ -27,7 +28,7 @@ export function buildItSeedData(): {
       state: "ONGOING",
       health: "On Track",
       progress: 65,
-      ownerId: "usr-cto-003",
+      ownerId: "usr-mohit-it-041",
       deletedAt: null,
       createdAt: NOW_ISO,
       updatedAt: NOW_ISO,
@@ -61,7 +62,7 @@ export function buildItSeedData(): {
       state: "ONGOING",
       health: "On Track",
       progress: 70,
-      ownerId: "usr-chro-004",
+      ownerId: "usr-mohit-hr-042",
       deletedAt: null,
       createdAt: NOW_ISO,
       updatedAt: NOW_ISO,
@@ -78,7 +79,7 @@ export function buildItSeedData(): {
       state: "ONGOING",
       health: "On Track",
       progress: 55,
-      ownerId: "usr-clo-005",
+      ownerId: "usr-mohit-law-043",
       deletedAt: null,
       createdAt: NOW_ISO,
       updatedAt: NOW_ISO,
@@ -95,7 +96,7 @@ export function buildItSeedData(): {
       state: "PLANNING",
       health: "On Track",
       progress: 25,
-      ownerId: "usr-cfo-006",
+      ownerId: "usr-mohit-fin-044",
       deletedAt: null,
       createdAt: NOW_ISO,
       updatedAt: NOW_ISO,
@@ -112,7 +113,7 @@ export function buildItSeedData(): {
       state: "ONGOING",
       health: "On Track",
       progress: 60,
-      ownerId: "usr-cao-007",
+      ownerId: "usr-admin-001",
       deletedAt: null,
       createdAt: NOW_ISO,
       updatedAt: NOW_ISO,
@@ -134,37 +135,94 @@ export function buildItSeedData(): {
       createdAt: addSeedDays(-45),
       updatedAt: addSeedDays(-6),
     },
+    {
+      id: "project-8",
+      title: "Multi-Region OCI & Oracle High-Availability Cluster",
+      description:
+        "Active-active Kubernetes workloads paired with Oracle Autonomous DB failover and observability.",
+      departmentCode: "IT",
+      assignedAt: addSeedDays(-10),
+      deadline: addSeedDays(22),
+      completedAt: null,
+      state: "ONGOING",
+      health: "On Track",
+      progress: 50,
+      ownerId: "usr-it-mgr-009",
+      deletedAt: null,
+      createdAt: NOW_ISO,
+      updatedAt: NOW_ISO,
+    },
+    {
+      id: "project-9",
+      title: "B2B/B2C Zero-Trust AppSec & E2E Automation Suite",
+      description:
+        "Continuous regression, API RBAC penetration checks, and OWASP hardening across release trains.",
+      departmentCode: "IT",
+      assignedAt: addSeedDays(-7),
+      deadline: addSeedDays(15),
+      completedAt: null,
+      state: "ONGOING",
+      health: "On Track",
+      progress: 72,
+      ownerId: "usr-it-sr-012",
+      deletedAt: null,
+      createdAt: NOW_ISO,
+      updatedAt: NOW_ISO,
+    },
+    {
+      id: "project-10",
+      title: "Enterprise Telemetry & B2C Personalization Engine",
+      description:
+        "Streaming BI analytics, customer churn scoring, and UI design system unification.",
+      departmentCode: "IT",
+      assignedAt: addSeedDays(-4),
+      deadline: addSeedDays(25),
+      completedAt: null,
+      state: "PLANNING",
+      health: "On Track",
+      progress: 30,
+      ownerId: "usr-it-dir-008",
+      deletedAt: null,
+      createdAt: NOW_ISO,
+      updatedAt: NOW_ISO,
+    },
   ];
 
-  const projectMembers: ProjectMemberRecord[] = [
+  const baseMembers: ProjectMemberRecord[] = [
+    // Mohit active across all 5 department flagship teams + core leadership
     { id: "pm-1", projectId: "project-1", userId: "usr-cto-003", role: "CXO", position: "CTO Sponsor", createdAt: NOW_ISO },
+    { id: "pm-1b", projectId: "project-1", userId: "usr-mohit-it-041", role: "CXO", position: "IT Executive Lead (Mohit)", createdAt: NOW_ISO },
     { id: "pm-2", projectId: "project-1", userId: "usr-it-mgr-009", role: "MANAGER", position: "Oracle DBA Lead", createdAt: NOW_ISO },
     { id: "pm-3", projectId: "project-1", userId: "usr-it-sr-011", role: "SENIOR", position: "B2B Architect", createdAt: NOW_ISO },
     { id: "pm-4", projectId: "project-1", userId: "usr-it-mid-013", role: "MID", position: "B2B API Engineer", createdAt: NOW_ISO },
     { id: "pm-5", projectId: "project-1", userId: "usr-it-int-016", role: "INTERN", position: "Engineering Intern", createdAt: NOW_ISO },
 
-    { id: "pm-6", projectId: "project-2", userId: "usr-it-dir-008", role: "DIRECTOR", position: "VP Engineering", createdAt: NOW_ISO },
+    { id: "pm-6", projectId: "project-2", userId: "usr-it-dir-008", role: "SENIOR_MANAGER", position: "Senior Engineering Manager", createdAt: NOW_ISO },
     { id: "pm-7", projectId: "project-2", userId: "usr-it-mgr-010", role: "MANAGER", position: "B2C App Manager", createdAt: NOW_ISO },
     { id: "pm-8", projectId: "project-2", userId: "usr-it-sr-012", role: "SENIOR", position: "B2C Tech Lead", createdAt: NOW_ISO },
 
     { id: "pm-11", projectId: "project-3", userId: "usr-chro-004", role: "CXO", position: "CHRO Sponsor", createdAt: NOW_ISO },
+    { id: "pm-11b", projectId: "project-3", userId: "usr-mohit-hr-042", role: "CXO", position: "HR Executive Lead (Mohit)", createdAt: NOW_ISO },
     { id: "pm-12", projectId: "project-3", userId: "usr-hr-dir-017", role: "DIRECTOR", position: "People Ops Director", createdAt: NOW_ISO },
     { id: "pm-13", projectId: "project-3", userId: "usr-hr-sr-019", role: "SENIOR", position: "Senior HRBP", createdAt: NOW_ISO },
     { id: "pm-14", projectId: "project-3", userId: "usr-hr-jr-021", role: "JUNIOR", position: "HR Coordinator", createdAt: NOW_ISO },
     { id: "pm-15", projectId: "project-3", userId: "usr-hr-int-022", role: "INTERN", position: "HR Intern", createdAt: NOW_ISO },
 
     { id: "pm-16", projectId: "project-4", userId: "usr-clo-005", role: "CXO", position: "CLO Sponsor", createdAt: NOW_ISO },
+    { id: "pm-16b", projectId: "project-4", userId: "usr-mohit-law-043", role: "CXO", position: "Legal Executive Lead (Mohit)", createdAt: NOW_ISO },
     { id: "pm-17", projectId: "project-4", userId: "usr-law-mgr-024", role: "MANAGER", position: "B2B Contracts Lead", createdAt: NOW_ISO },
     { id: "pm-18", projectId: "project-4", userId: "usr-law-sr-025", role: "SENIOR", position: "B2C Privacy Counsel", createdAt: NOW_ISO },
     { id: "pm-19", projectId: "project-4", userId: "usr-law-jr-027", role: "JUNIOR", position: "Junior Paralegal", createdAt: NOW_ISO },
     { id: "pm-20", projectId: "project-4", userId: "usr-law-int-028", role: "INTERN", position: "Legal Intern", createdAt: NOW_ISO },
 
     { id: "pm-21", projectId: "project-5", userId: "usr-cfo-006", role: "CXO", position: "CFO Sponsor", createdAt: NOW_ISO },
+    { id: "pm-21b", projectId: "project-5", userId: "usr-mohit-fin-044", role: "CXO", position: "Finance Executive Lead (Mohit)", createdAt: NOW_ISO },
     { id: "pm-22", projectId: "project-5", userId: "usr-fin-mgr-030", role: "MANAGER", position: "Revenue & Payments Lead", createdAt: NOW_ISO },
     { id: "pm-23", projectId: "project-5", userId: "usr-fin-sr-031", role: "SENIOR", position: "Senior FP&A Analyst", createdAt: NOW_ISO },
     { id: "pm-24", projectId: "project-5", userId: "usr-fin-jr-033", role: "JUNIOR", position: "Junior Accountant", createdAt: NOW_ISO },
     { id: "pm-25", projectId: "project-5", userId: "usr-fin-int-034", role: "INTERN", position: "Finance Intern", createdAt: NOW_ISO },
 
+    { id: "pm-26a", projectId: "project-6", userId: "usr-admin-001", role: "ADMIN", position: "Principal Platform & Admin Head (Mohit)", createdAt: NOW_ISO },
     { id: "pm-26", projectId: "project-6", userId: "usr-cao-007", role: "CXO", position: "CAO Sponsor", createdAt: NOW_ISO },
     { id: "pm-27", projectId: "project-6", userId: "usr-adm-mgr-036", role: "MANAGER", position: "Procurement Manager", createdAt: NOW_ISO },
     { id: "pm-28", projectId: "project-6", userId: "usr-adm-sr-037", role: "SENIOR", position: "IT Assets Lead", createdAt: NOW_ISO },
@@ -172,10 +230,54 @@ export function buildItSeedData(): {
     { id: "pm-30", projectId: "project-6", userId: "usr-adm-int-040", role: "INTERN", position: "Admin Intern", createdAt: NOW_ISO },
   ];
 
+  // Auto-assign ~75% of extra employees (EMP-045 .. EMP-100) into teams while keeping ~18 on available bench (teamStatus: null)
+  const assignedSet = new Set(baseMembers.map((m) => m.userId));
+  const extraMembers: ProjectMemberRecord[] = [];
+  let itBucket = 0;
+
+  for (const user of rosterUsers) {
+    if (assignedSet.has(user.id) || user.id === "usr-ceo-002" || user.id === "usr-it-mid-014") {
+      continue;
+    }
+    const num = Number.parseInt(user.employeeId.replace("EMP-", ""), 10) || 0;
+    // Keep roughly every 4th extra employee unassigned on the bench (teamStatus: null)
+    if (num >= 45 && num % 4 === 0) {
+      continue;
+    }
+    let projectId = "project-6";
+    if (user.departmentCode === "IT") {
+      const itProjects = ["project-1", "project-2", "project-8", "project-9", "project-10"];
+      projectId = itProjects[itBucket % itProjects.length];
+      itBucket += 1;
+    } else if (user.departmentCode === "HR") {
+      projectId = "project-3";
+    } else if (user.departmentCode === "LAW") {
+      projectId = "project-4";
+    } else if (user.departmentCode === "FINANCE") {
+      projectId = "project-5";
+    } else {
+      projectId = "project-6";
+    }
+
+    assignedSet.add(user.id);
+    extraMembers.push({
+      id: `pm-auto-${user.employeeId.toLowerCase()}`,
+      projectId,
+      userId: user.id,
+      role: user.systemRole,
+      position: user.position,
+      createdAt: NOW_ISO,
+    });
+  }
+
+  const projectMembers = [...baseMembers, ...extraMembers];
+
   const tasks: TaskRecord[] = [
     { id: "task-1", title: "Provision Oracle 23ai Free Tier tablespaces & wallet", description: "Validate oracle/schema.sql against Autonomous DB Free Tier.", status: "COMPLETED", priority: "HIGH", dueDate: addSeedDays(1), completedAt: addSeedDays(-1), order: 0, assignedToId: "usr-it-mgr-009", createdById: "usr-cto-003", projectId: "project-1", departmentCode: "IT", deletedAt: null, createdAt: NOW_ISO, updatedAt: NOW_ISO },
     { id: "task-2", title: "Implement B2B tenant isolation middleware", description: "Ensure B2B enterprise workspaces enforce department & org boundaries.", status: "IN_PROGRESS", priority: "HIGH", dueDate: addSeedDays(4), completedAt: null, order: 1, assignedToId: "usr-it-sr-011", createdById: "usr-cto-003", projectId: "project-1", departmentCode: "IT", deletedAt: null, createdAt: NOW_ISO, updatedAt: NOW_ISO },
-    { id: "task-3", title: "Write API smoke test script for /data store", description: "Verify CRUD endpoints for IT B2B projects.", status: "TODO", priority: "MEDIUM", dueDate: addSeedDays(6), completedAt: null, order: 2, assignedToId: "usr-it-int-016", createdById: "usr-it-sr-011", projectId: "project-1", departmentCode: "IT", deletedAt: null, createdAt: NOW_ISO, updatedAt: NOW_ISO },
+    { id: "task-3", title: "Write API smoke test script for /data store", description: "Verify CRUD endpoints for IT B2B projects.", status: "REVIEW", priority: "MEDIUM", dueDate: addSeedDays(6), completedAt: null, order: 2, assignedToId: "usr-it-int-016", createdById: "usr-it-sr-011", projectId: "project-1", departmentCode: "IT", deletedAt: null, createdAt: NOW_ISO, updatedAt: NOW_ISO },
+    { id: "task-3b", title: "Build MERN tenant role audit filter", description: "SDE-2 submission awaiting Manager verification.", status: "REVIEW", priority: "HIGH", dueDate: addSeedDays(3), completedAt: null, order: 3, assignedToId: "usr-it-mid-013", createdById: "usr-it-mgr-009", projectId: "project-1", departmentCode: "IT", deletedAt: null, createdAt: NOW_ISO, updatedAt: NOW_ISO },
+    { id: "task-3c", title: "Implement JWT session refresh middleware", description: "B2B API authentication hardening.", status: "TODO", priority: "URGENT", dueDate: addSeedDays(2), completedAt: null, order: 4, assignedToId: "usr-it-jr-015", createdById: "usr-it-mgr-009", projectId: "project-1", departmentCode: "IT", deletedAt: null, createdAt: NOW_ISO, updatedAt: NOW_ISO },
     { id: "task-4", title: "Optimize B2C mobile checkout latency under 200ms", description: "Profile B2C consumer app payment callback flow.", status: "REVIEW", priority: "URGENT", dueDate: addSeedDays(2), completedAt: null, order: 0, assignedToId: "usr-it-sr-012", createdById: "usr-it-dir-008", projectId: "project-2", departmentCode: "IT", deletedAt: null, createdAt: NOW_ISO, updatedAt: NOW_ISO },
     { id: "task-5", title: "Build B2C onboarding carousel screens", description: "Implement responsive screens for new consumer signups.", status: "COMPLETED", priority: "MEDIUM", dueDate: addSeedDays(-2), completedAt: addSeedDays(-2), order: 1, assignedToId: "usr-it-mid-014", createdById: "usr-it-mgr-010", projectId: "project-7", departmentCode: "IT", deletedAt: null, createdAt: addSeedDays(-20), updatedAt: addSeedDays(-6) },
     { id: "task-6", title: "Publish FY26 compensation bands across all 5 departments", description: "Align Intern through Director salary bands with CFO approval.", status: "IN_PROGRESS", priority: "HIGH", dueDate: addSeedDays(7), completedAt: null, order: 0, assignedToId: "usr-hr-sr-019", createdById: "usr-chro-004", projectId: "project-3", departmentCode: "HR", deletedAt: null, createdAt: NOW_ISO, updatedAt: NOW_ISO },

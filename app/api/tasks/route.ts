@@ -8,6 +8,7 @@ import {
   usersRepo,
 } from "@/lib/db/repositories";
 import {
+  canManageTeamTasks,
   canViewProject,
   controlsDepartment,
   getRoleRank,
@@ -92,8 +93,27 @@ export async function POST(req: Request) {
       return apiError("Forbidden: you do not have access to add tasks to this project", 403);
     }
 
-    if (body.assignedToId && getRoleRank(actor.systemRole) < getRoleRank("SENIOR") && body.assignedToId !== actor.id) {
-      return apiError("Forbidden: only Senior+, Managers, CXOs, or Admin/CEO can assign tasks to other employees", 403);
+    const isTaskManager = canManageTeamTasks(actor, project.departmentCode);
+
+    if (body.assignedToId && !isTaskManager && body.assignedToId !== actor.id) {
+      return apiError(
+        "Forbidden: only Managers, Senior Managers, CXOs, CEO, or Admin can assign tasks to other employees",
+        403
+      );
+    }
+
+    if (body.status === "COMPLETED" && !isTaskManager) {
+      return apiError(
+        "Forbidden: developers cannot create already-completed tasks; submit work to REVIEW for Manager verification",
+        403
+      );
+    }
+
+    if (body.priority === "URGENT" && !isTaskManager) {
+      return apiError(
+        "Forbidden: only Managers, Senior Managers, CXOs, CEO, or Admin can mark tasks URGENT",
+        403
+      );
     }
 
     const existingTasks = await tasksRepo.list();

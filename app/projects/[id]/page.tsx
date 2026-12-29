@@ -15,8 +15,9 @@ import Navbar from "@/components/ui/Navbar";
 import useAuth from "@/hooks/useAuth";
 import {
   canManageProject,
+  canManageTeamTasks,
   canUpdateTask,
-  getRoleRank,
+  canVerifyTaskCompletion,
 } from "@/lib/rbac";
 import toast from "react-hot-toast";
 import {
@@ -130,10 +131,17 @@ export default function ProjectDetailsPage({ params }: { params: Promise<{ id: s
 
   const canManage = user && project ? canManageProject(user, project) : false;
   const canCreateTask = user ? user.systemRole !== "INTERN" : false;
-  const canAssignTask = user ? getRoleRank(user.systemRole) >= getRoleRank("SENIOR") : false;
+  const canAssignTask = user && project ? canManageTeamTasks(user, project.departmentCode) : false;
 
   const toggleTask = async (taskId: string, currentStatus: string) => {
-    const nextStatus = currentStatus === "COMPLETED" ? "TODO" : "COMPLETED";
+    const canVerify = user && project ? canVerifyTaskCompletion(user, { departmentCode: project.departmentCode }) : false;
+    const nextStatus = canVerify
+      ? currentStatus === "COMPLETED"
+        ? "TODO"
+        : "COMPLETED"
+      : currentStatus === "TODO"
+        ? "IN_PROGRESS"
+        : "REVIEW";
     const res = await fetch(`/api/tasks/${taskId}`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
@@ -144,6 +152,13 @@ export default function ProjectDetailsPage({ params }: { params: Promise<{ id: s
       toast.error(err.message || "Cannot update task");
       return;
     }
+    toast.success(
+      nextStatus === "REVIEW"
+        ? "Submitted to Manager Verification Queue"
+        : nextStatus === "COMPLETED"
+          ? "Task verified and completed"
+          : "Task updated"
+    );
     await loadProject();
   };
 

@@ -9,9 +9,28 @@ import ProjectModal, {
   ProjectFormData,
 } from "@/components/projects/ProjectModal";
 import useAuth from "@/hooks/useAuth";
-import { canManageItIncidents, hasPermission, isGlobalController } from "@/lib/rbac";
+import { canManageItIncidents, getRoleRank, hasPermission, isGlobalController } from "@/lib/rbac";
 import toast from "react-hot-toast";
-import { Plus, CalendarDays, Clock, Users, AlertTriangle, CheckCircle2, X } from "lucide-react";
+import { Plus, CalendarDays, Clock, Users, AlertTriangle, CheckCircle2, Layers, MapPin, ShieldCheck, X } from "lucide-react";
+
+interface TeamItem {
+  id: string;
+  code: string;
+  name: string;
+  departmentCode: string;
+  projectId: string | null;
+  projectTitle: string | null;
+  sprintCadence: string;
+  slaTier: string;
+  locationHub: string;
+  focusAreas: string[];
+  capacity: number;
+  status: string;
+  description: string;
+  lead: { id: string; employeeId: string; name: string; email: string } | null;
+  memberCount: number;
+  members: Array<{ id: string; employeeId: string; name: string; systemRole: string }>;
+}
 
 interface IncidentItem {
   id: string;
@@ -131,11 +150,25 @@ function ProjectCard({ project }: { project: ProjectItem }) {
 export default function ProjectsPage() {
   const { user } = useAuth();
   const [projects, setProjects] = useState<ProjectItem[]>([]);
+  const [teams, setTeams] = useState<TeamItem[]>([]);
   const [departments, setDepartments] = useState<DepartmentOption[]>([]);
   const [incidents, setIncidents] = useState<IncidentItem[]>([]);
   const [deptFilter, setDeptFilter] = useState("ALL");
   const [loading, setLoading] = useState(true);
   const [modalOpen, setModalOpen] = useState(false);
+  const [teamModalOpen, setTeamModalOpen] = useState(false);
+  const [teamForm, setTeamForm] = useState({
+    code: "",
+    name: "",
+    departmentCode: "IT",
+    projectId: "",
+    sprintCadence: "2-Week Agile",
+    slaTier: "99.9% Standard SLA",
+    locationHub: "Bangalore HQ",
+    focusAreas: "",
+    capacity: "10",
+    description: "",
+  });
   const [incModalOpen, setIncModalOpen] = useState(false);
   const [incForm, setIncForm] = useState({
     title: "",
@@ -148,12 +181,14 @@ export default function ProjectsPage() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const [pRes, dRes, iRes] = await Promise.all([
+      const [pRes, tRes, dRes, iRes] = await Promise.all([
         fetch("/api/projects"),
+        fetch("/api/teams"),
         fetch("/api/departments"),
         fetch("/api/it/incidents"),
       ]);
       if (pRes.ok) setProjects(await pRes.json());
+      if (tRes.ok) setTeams(await tRes.json());
       if (dRes.ok) setDepartments(await dRes.json());
       if (iRes.ok) setIncidents(await iRes.json());
     } finally {
@@ -166,10 +201,58 @@ export default function ProjectsPage() {
   }, [load]);
 
   const canCreate = user ? hasPermission(user, "projects:create") : false;
+  const canCreateTeam = user
+    ? isGlobalController(user) || getRoleRank(user.systemRole) >= getRoleRank("MANAGER")
+    : false;
   const canManageIncidents = user ? canManageItIncidents(user) : false;
   const canPickDept = user
     ? isGlobalController(user) || user.systemRole === "CXO"
     : false;
+
+  const handleCreateTeam = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!user) return;
+    const res = await fetch("/api/teams", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        code: teamForm.code,
+        name: teamForm.name,
+        departmentCode: teamForm.departmentCode,
+        projectId: teamForm.projectId || null,
+        leadUserId: user.id,
+        sprintCadence: teamForm.sprintCadence,
+        slaTier: teamForm.slaTier,
+        locationHub: teamForm.locationHub,
+        focusAreas: teamForm.focusAreas
+          .split(",")
+          .map((s) => s.trim())
+          .filter(Boolean),
+        capacity: Number(teamForm.capacity) || 10,
+        description: teamForm.description,
+      }),
+    });
+    const body = await res.json();
+    if (!res.ok) {
+      toast.error(body.message || "Could not create team");
+      return;
+    }
+    toast.success(`Team ${body.code} created`);
+    setTeamModalOpen(false);
+    setTeamForm({
+      code: "",
+      name: "",
+      departmentCode: user.departmentCode,
+      projectId: "",
+      sprintCadence: "2-Week Agile",
+      slaTier: "99.9% Standard SLA",
+      locationHub: "Bangalore HQ",
+      focusAreas: "",
+      capacity: "10",
+      description: "",
+    });
+    await load();
+  };
 
   const handleReportIncident = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -317,6 +400,226 @@ export default function ProjectsPage() {
                 </section>
               );
             })
+          )}
+
+          {/* Teams & Metadata Directory */}
+          <section className="mt-10 rounded-2xl border border-gray-200 bg-white p-6 shadow-sm dark:border-gray-800 dark:bg-gray-900">
+            <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <h2 className="flex items-center gap-2 text-base font-bold text-gray-900 dark:text-white">
+                  <Layers size={18} className="text-blue-600" />
+                  Organization Teams &amp; Metadata
+                </h2>
+                <p className="text-xs text-gray-500 dark:text-gray-400">
+                  Cross-department squads with SLA tiers, sprint cadence, hubs, leads, and member capacity.
+                </p>
+              </div>
+              {canCreateTeam && (
+                <button
+                  onClick={() => {
+                    setTeamForm((prev) => ({
+                      ...prev,
+                      departmentCode: user?.departmentCode || "IT",
+                    }));
+                    setTeamModalOpen(true);
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-gray-200 bg-white px-3.5 py-2 text-xs font-bold text-gray-800 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-950 dark:text-white"
+                >
+                  <Plus size={14} /> New Team
+                </button>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              {teams
+                .filter((t) => (deptFilter === "ALL" ? true : t.departmentCode === deptFilter))
+                .map((team) => (
+                  <div
+                    key={team.id}
+                    className="rounded-xl border border-gray-100 bg-gray-50/70 p-4 dark:border-gray-800 dark:bg-gray-950/60"
+                  >
+                    <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <span className="rounded bg-gray-900 px-2 py-0.5 font-mono text-[10px] font-bold text-white dark:bg-white dark:text-gray-900">
+                          {team.code}
+                        </span>
+                        <span className="rounded bg-blue-50 px-2 py-0.5 text-[10px] font-bold text-blue-700 dark:bg-blue-950/60 dark:text-blue-300">
+                          {team.departmentCode}
+                        </span>
+                      </div>
+                      <span className="text-[11px] font-semibold text-emerald-600">
+                        {team.memberCount} / {team.capacity} Members · {team.status}
+                      </span>
+                    </div>
+
+                    <h3 className="text-sm font-bold text-gray-900 dark:text-white">{team.name}</h3>
+                    <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                      {team.description}
+                    </p>
+
+                    <div className="mt-3 flex flex-wrap gap-3 text-[11px] text-gray-500 dark:text-gray-400">
+                      <span className="inline-flex items-center gap-1">
+                        <ShieldCheck size={12} className="text-blue-500" /> {team.slaTier}
+                      </span>
+                      <span className="inline-flex items-center gap-1">
+                        <Clock size={12} /> {team.sprintCadence}
+                      </span>
+                      <span className="inline-flex items-center gap-1">
+                        <MapPin size={12} /> {team.locationHub}
+                      </span>
+                    </div>
+
+                    {team.focusAreas.length > 0 && (
+                      <div className="mt-2.5 flex flex-wrap gap-1.5">
+                        {team.focusAreas.map((tag) => (
+                          <span
+                            key={tag}
+                            className="rounded-md bg-white px-2 py-0.5 text-[10px] font-semibold text-gray-600 ring-1 ring-gray-200 dark:bg-gray-900 dark:text-gray-300 dark:ring-gray-700"
+                          >
+                            {tag}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+
+                    <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-gray-200/70 pt-2.5 text-[11px] dark:border-gray-800">
+                      <span className="text-gray-500">
+                        Lead:{" "}
+                        <strong className="text-gray-800 dark:text-gray-200">
+                          {team.lead?.name || "Unassigned"}
+                        </strong>{" "}
+                        {team.lead?.email ? `(${team.lead.email})` : ""}
+                      </span>
+                      {team.projectId && (
+                        <Link
+                          href={`/projects/${team.projectId}`}
+                          className="font-semibold text-blue-600 hover:underline"
+                        >
+                          {team.projectTitle || team.projectId}
+                        </Link>
+                      )}
+                    </div>
+                  </div>
+                ))}
+            </div>
+          </section>
+
+          {teamModalOpen && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-sm">
+              <div className="w-full max-w-md rounded-2xl border border-gray-200 bg-white shadow-2xl dark:border-gray-800 dark:bg-gray-950">
+                <div className="flex items-center justify-between border-b border-gray-100 px-6 py-4 dark:border-gray-800">
+                  <h2 className="text-sm font-bold text-gray-900 dark:text-white">
+                    Create Team with Metadata
+                  </h2>
+                  <button onClick={() => setTeamModalOpen(false)} className="text-gray-400">
+                    <X size={16} />
+                  </button>
+                </div>
+                <form onSubmit={handleCreateTeam} className="space-y-3 px-6 py-5">
+                  <div className="grid grid-cols-2 gap-3">
+                    <input
+                      type="text"
+                      placeholder="Code (TEAM-IT-API) *"
+                      value={teamForm.code}
+                      onChange={(e) => setTeamForm({ ...teamForm, code: e.target.value })}
+                      className="rounded-xl border border-gray-200 px-3 py-2 text-sm dark:border-gray-800 dark:bg-gray-900 dark:text-white"
+                      required
+                    />
+                    <select
+                      value={teamForm.departmentCode}
+                      onChange={(e) => setTeamForm({ ...teamForm, departmentCode: e.target.value })}
+                      disabled={!canPickDept}
+                      className="rounded-xl border border-gray-200 px-3 py-2 text-sm dark:border-gray-800 dark:bg-gray-900 dark:text-white"
+                    >
+                      {departments.map((d) => (
+                        <option key={d.code} value={d.code}>
+                          {d.code}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <input
+                    type="text"
+                    placeholder="Team Name *"
+                    value={teamForm.name}
+                    onChange={(e) => setTeamForm({ ...teamForm, name: e.target.value })}
+                    className="w-full rounded-xl border border-gray-200 px-3 py-2 text-sm dark:border-gray-800 dark:bg-gray-900 dark:text-white"
+                    required
+                  />
+                  <div className="grid grid-cols-2 gap-3">
+                    <input
+                      type="text"
+                      placeholder="Sprint Cadence"
+                      value={teamForm.sprintCadence}
+                      onChange={(e) => setTeamForm({ ...teamForm, sprintCadence: e.target.value })}
+                      className="rounded-xl border border-gray-200 px-3 py-2 text-sm dark:border-gray-800 dark:bg-gray-900 dark:text-white"
+                    />
+                    <input
+                      type="text"
+                      placeholder="SLA Tier"
+                      value={teamForm.slaTier}
+                      onChange={(e) => setTeamForm({ ...teamForm, slaTier: e.target.value })}
+                      className="rounded-xl border border-gray-200 px-3 py-2 text-sm dark:border-gray-800 dark:bg-gray-900 dark:text-white"
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-3">
+                    <input
+                      type="text"
+                      placeholder="Location Hub"
+                      value={teamForm.locationHub}
+                      onChange={(e) => setTeamForm({ ...teamForm, locationHub: e.target.value })}
+                      className="rounded-xl border border-gray-200 px-3 py-2 text-sm dark:border-gray-800 dark:bg-gray-900 dark:text-white"
+                    />
+                    <input
+                      type="number"
+                      min="1"
+                      placeholder="Capacity"
+                      value={teamForm.capacity}
+                      onChange={(e) => setTeamForm({ ...teamForm, capacity: e.target.value })}
+                      className="rounded-xl border border-gray-200 px-3 py-2 text-sm dark:border-gray-800 dark:bg-gray-900 dark:text-white"
+                    />
+                  </div>
+                  <input
+                    type="text"
+                    placeholder="Focus Areas (comma separated, e.g. Next.js, Oracle)"
+                    value={teamForm.focusAreas}
+                    onChange={(e) => setTeamForm({ ...teamForm, focusAreas: e.target.value })}
+                    className="w-full rounded-xl border border-gray-200 px-3 py-2 text-sm dark:border-gray-800 dark:bg-gray-900 dark:text-white"
+                  />
+                  <select
+                    value={teamForm.projectId}
+                    onChange={(e) => setTeamForm({ ...teamForm, projectId: e.target.value })}
+                    className="w-full rounded-xl border border-gray-200 px-3 py-2 text-sm dark:border-gray-800 dark:bg-gray-900 dark:text-white"
+                  >
+                    <option value="">Linked Project (Optional)</option>
+                    {projects.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.title}
+                      </option>
+                    ))}
+                  </select>
+                  <textarea
+                    rows={2}
+                    placeholder="Team mandate / description"
+                    value={teamForm.description}
+                    onChange={(e) => setTeamForm({ ...teamForm, description: e.target.value })}
+                    className="w-full rounded-xl border border-gray-200 px-3 py-2 text-sm dark:border-gray-800 dark:bg-gray-900 dark:text-white"
+                  />
+                  <div className="flex justify-end gap-2 pt-2">
+                    <button
+                      type="button"
+                      onClick={() => setTeamModalOpen(false)}
+                      className="rounded-xl px-4 py-2 text-sm text-gray-500 hover:bg-gray-100"
+                    >
+                      Cancel
+                    </button>
+                    <button className="rounded-xl bg-gray-900 px-5 py-2 text-sm font-bold text-white dark:bg-white dark:text-gray-900">
+                      Save Team
+                    </button>
+                  </div>
+                </form>
+              </div>
+            </div>
           )}
 
           {/* IT Production Incidents & Release Reliability */}

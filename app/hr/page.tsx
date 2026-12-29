@@ -14,6 +14,7 @@ import {
   canProposeSalaryIncrement,
   canRequestStaffingFromHR,
 } from "@/lib/rbac";
+import HrExtendedTabs from "@/components/ems/HrExtendedTabs";
 import toast from "react-hot-toast";
 import {
   BriefcaseBusiness,
@@ -84,7 +85,7 @@ interface ProjectOption {
 
 export default function HRPortalPage() {
   const { user } = useAuth();
-  const [tab, setTab] = useState<"requests" | "directory" | "leaves">("requests");
+  const [tab, setTab] = useState<"requests" | "directory" | "leaves" | "extended">("requests");
   const [requests, setRequests] = useState<StaffingRequestItem[]>([]);
   const [leaves, setLeaves] = useState<LeaveRequestItem[]>([]);
   const [employees, setEmployees] = useState<EmployeeView[]>([]);
@@ -484,6 +485,16 @@ export default function HRPortalPage() {
             >
               Leaves &amp; WFH ({leaves.length})
             </button>
+            <button
+              onClick={() => setTab("extended")}
+              className={`rounded-lg px-4 py-2 text-xs font-bold ${
+                tab === "extended"
+                  ? "bg-gray-900 text-white dark:bg-white dark:text-gray-900"
+                  : "text-gray-500 hover:bg-gray-100 dark:text-gray-400"
+              }`}
+            >
+              ATS, Appraisals &amp; Grievances
+            </button>
           </div>
 
           {loading ? (
@@ -630,6 +641,8 @@ export default function HRPortalPage() {
                 ))}
               </div>
             )
+          ) : tab === "extended" ? (
+            <HrExtendedTabs canManageHr={Boolean(isHRApprover)} />
           ) : tab === "directory" ? (
             <div className="space-y-4">
               <div className="flex flex-wrap gap-2">

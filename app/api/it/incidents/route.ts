@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { apiError, handleApiError, isApiResponse, requireUser } from "@/lib/api";
 import { auditRepo, itIncidentsRepo, projectsRepo, usersRepo } from "@/lib/db/repositories";
-import { canManageItIncidents } from "@/lib/rbac";
+import { canManageItIncidents, isAuditor, isGlobalController } from "@/lib/rbac";
 
 const createIncidentSchema = z.object({
   title: z.string().min(3).max(240),
@@ -30,8 +30,17 @@ export async function GET() {
   const userMap = new Map(users.map((u) => [u.id, u]));
   const projectMap = new Map(projects.map((p) => [p.id, p]));
 
+  const canViewAllIncidents =
+    isGlobalController(actor) ||
+    isAuditor(actor) ||
+    ["IT", "SECURITY", "OPERATIONS", "SUPPORT"].includes(actor.departmentCode);
+
+  const visible = canViewAllIncidents
+    ? incidents
+    : incidents.filter((inc) => inc.reportedById === actor.id);
+
   return NextResponse.json(
-    incidents.map((inc) => ({
+    visible.map((inc) => ({
       ...inc,
       commanderName: userMap.get(inc.commanderId)?.name ?? "Lead",
       reportedByName: userMap.get(inc.reportedById)?.name ?? "Staff",

@@ -48,6 +48,16 @@ export const refreshTokensRepo = {
       return { rows: updated, result: undefined };
     });
   },
+
+  async revokeAllForUser(userId: string): Promise<void> {
+    await mutateTable<RefreshTokenRecord, void>("refresh_tokens", seedDataStore, (rows) => {
+      const now = new Date().toISOString();
+      const updated = rows.map((r) =>
+        r.userId === userId && !r.revokedAt ? { ...r, revokedAt: now } : r
+      );
+      return { rows: updated, result: undefined };
+    });
+  },
 };
 
 export const auditRepo = {

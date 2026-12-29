@@ -1,34 +1,34 @@
 # Dependencies
 node_modules/
 
-# Next.js
+# Next.js build output
 .next/
 out/
-
-# Production
 dist/
 build/
 
-# Local environment
+# Local environment files
 .env
 .env*.local
 
 # Logs
+*.log
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
 
-# TypeScript
+# TypeScript build cache
 tsconfig.tsbuildinfo
 
-# Local databases
-*.db
-*.db-journal
+# Atomic temp files & runtime binary/session churn inside /data DB
+data/
+tests/
 
-# OS/editor
+# Generated Oracle export artifact
+oracle/seed_from_data.sql
+
+# OS / Editor
 .DS_Store
 Thumbs.db
 .vscode/
-
-data/

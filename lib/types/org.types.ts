@@ -1,11 +1,26 @@
-export type DepartmentCode = "IT" | "HR" | "LAW" | "FINANCE" | "ADMIN";
+export type DepartmentCode =
+  | "EXEC"
+  | "IT"
+  | "HR"
+  | "FINANCE"
+  | "LAW"
+  | "ADMIN"
+  | "OPERATIONS"
+  | "SALES"
+  | "PROCUREMENT"
+  | "QA"
+  | "SECURITY"
+  | "SUPPORT";
 
 export type SystemRole =
   | "ADMIN"
   | "CEO"
   | "CXO"
+  | "AUDITOR"
   | "DIRECTOR"
+  | "SENIOR_MANAGER"
   | "MANAGER"
+  | "TEAM_LEAD"
   | "SENIOR"
   | "MID"
   | "JUNIOR"
@@ -17,6 +32,8 @@ export type Permission =
   | "org:manage_all"
   | "org:manage_departments"
   | "org:manage_roles"
+  | "positions:manage"
+  | "branches:manage"
   | "employees:view_directory"
   | "employees:view_sensitive"
   | "employees:create"
@@ -34,10 +51,58 @@ export type Permission =
   | "tasks:update_any"
   | "tasks:update_own"
   | "tasks:delete"
+  | "approvals:view"
+  | "approvals:submit"
+  | "approvals:approve"
+  | "reports:view"
+  | "reports:export"
+  | "portal:view"
   | "audit:view"
   | "settings:manage"
   | "finance:view"
-  | "hr:manage";
+  | "hr:manage"
+  | "operations:manage"
+  | "sales:manage"
+  | "procurement:manage"
+  | "qa:manage"
+  | "security:manage"
+  | "support:manage";
+
+export interface BranchRecord {
+  id: string;
+  code: string;
+  name: string;
+  city: string;
+  country: string;
+  timezone: string;
+  address: string;
+  isHeadquarters: boolean;
+  active: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PositionRecord {
+  id: string;
+  code: string;
+  title: string;
+  departmentCode: DepartmentCode | string;
+  level: 1 | 2 | 3 | 4 | 5 | 6;
+  defaultSystemRole: SystemRole;
+  description: string;
+  active: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface HolidayRecord {
+  id: string;
+  name: string;
+  date: string;
+  branchCode: string; // "ALL" or branch.code
+  category: "PUBLIC" | "COMPANY" | "OPTIONAL";
+  createdAt: string;
+}
 
 export interface DepartmentRecord {
   code: DepartmentCode | string;
@@ -46,6 +111,26 @@ export interface DepartmentRecord {
   cxoTitle: string;
   headUserId: string | null;
   costCenter: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type TeamStatusState = "ACTIVE" | "SCALING" | "MAINTENANCE";
+
+export interface TeamRecord {
+  id: string;
+  code: string;
+  name: string;
+  departmentCode: string;
+  projectId: string | null;
+  leadUserId: string;
+  sprintCadence: string;
+  slaTier: string;
+  locationHub: string;
+  focusAreas: string[];
+  capacity: number;
+  status: TeamStatusState;
+  description: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -82,6 +167,8 @@ export interface UserRow {
   systemRole: SystemRole;
   departmentCode: DepartmentCode | string;
   position: string;
+  positionId?: string | null;
+  branchId?: string | null;
   availability: string;
   /** Null when employee is unassigned / removed from a team (available for managers to pick). */
   teamStatus: string | null;
@@ -119,6 +206,8 @@ export interface PublicUser {
   departmentCode: string;
   managedDepartments: string[];
   position: string;
+  positionId?: string | null;
+  branchId?: string | null;
   availability: string;
   status: EmployeeStatus;
   permissions: Permission[];
@@ -168,6 +257,9 @@ export interface OrgSettingsRecord {
   databaseTarget: "JSON_DATA_STORE" | "ORACLE_FREE_TIER";
   enforceDepartmentIsolation: boolean;
   restrictInternDeletes: boolean;
+  workingHoursStart?: string;
+  workingHoursEnd?: string;
+  requireMfaForExecutives?: boolean;
   updatedAt: string;
   updatedById: string | null;
 }
@@ -183,6 +275,8 @@ export interface EmployeeView {
   department: string;
   managedDepartments: string[];
   position: string;
+  positionId?: string | null;
+  branchId?: string | null;
   availability: string;
   status: EmployeeStatus;
   reportsToId: string | null;

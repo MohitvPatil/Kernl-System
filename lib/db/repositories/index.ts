@@ -5,3 +5,4 @@ export * from "./finance.repo";
 export * from "./law.repo";
 export * from "./admin.repo";
 export * from "./system.repo";
+export * from "./ems.repo";

@@ -6,6 +6,7 @@ import type {
   InviteRecord,
   OrgSettingsRecord,
   TeamHistoryEntry,
+  TeamRecord,
   UserManagedDepartmentRow,
   UserRecord,
   UserRow,
@@ -86,6 +87,53 @@ async function syncUserTeamHistory(userId: string, entries: TeamHistoryEntry[]) 
     }
   );
 }
+
+export const teamsRepo = {
+  async list(): Promise<TeamRecord[]> {
+    return readTable<TeamRecord>("teams", seedDataStore);
+  },
+
+  async findById(id: string): Promise<TeamRecord | null> {
+    const list = await this.list();
+    return list.find((t) => t.id === id) ?? null;
+  },
+
+  async create(input: Omit<TeamRecord, "id" | "createdAt" | "updatedAt">): Promise<TeamRecord> {
+    const now = new Date().toISOString();
+    const record: TeamRecord = {
+      ...input,
+      id: createId("team"),
+      code: input.code.toUpperCase(),
+      departmentCode: input.departmentCode.toUpperCase(),
+      createdAt: now,
+      updatedAt: now,
+    };
+    return mutateTable<TeamRecord, TeamRecord>("teams", seedDataStore, (rows) => {
+      if (rows.some((r) => r.code === record.code)) {
+        throw new Error(`Team code ${record.code} already exists`);
+      }
+      return { rows: [...rows, record], result: record };
+    });
+  },
+
+  async update(
+    id: string,
+    patch: Partial<Omit<TeamRecord, "id" | "createdAt">>
+  ): Promise<TeamRecord | null> {
+    return mutateTable<TeamRecord, TeamRecord | null>("teams", seedDataStore, (rows) => {
+      const idx = rows.findIndex((r) => r.id === id);
+      if (idx === -1) return { rows, result: null };
+      const updated: TeamRecord = {
+        ...rows[idx],
+        ...patch,
+        updatedAt: new Date().toISOString(),
+      };
+      const copy = [...rows];
+      copy[idx] = updated;
+      return { rows: copy, result: updated };
+    });
+  },
+};
 
 export const departmentsRepo = {
   async list(): Promise<DepartmentRecord[]> {

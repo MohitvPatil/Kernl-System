@@ -5,7 +5,7 @@ import Link from "next/link";
 import ProtectedRoute from "@/components/auth/ProtectedRoute";
 import Navbar from "@/components/ui/Navbar";
 import useAuth from "@/hooks/useAuth";
-import { canUpdateTask, hasPermission } from "@/lib/rbac";
+import { canManageTeamTasks, canUpdateTask, canVerifyTaskCompletion, hasPermission } from "@/lib/rbac";
 import toast from "react-hot-toast";
 import { Plus, X } from "lucide-react";
 
@@ -38,10 +38,10 @@ interface TaskItem {
 }
 
 const COLUMNS: { id: TaskStatus; title: string }[] = [
-  { id: "TODO", title: "To Do" },
+  { id: "TODO", title: "Pending / To Do" },
   { id: "IN_PROGRESS", title: "In Progress" },
-  { id: "REVIEW", title: "Review" },
-  { id: "COMPLETED", title: "Completed" },
+  { id: "REVIEW", title: "Verification Queue (Review)" },
+  { id: "COMPLETED", title: "Verified Completed" },
 ];
 
 export default function TasksPage() {
@@ -83,6 +83,7 @@ export default function TasksPage() {
   }, []);
 
   const canCreateTask = user ? hasPermission(user, "tasks:create") : false;
+  const isTaskMgr = user ? canManageTeamTasks(user, user.departmentCode) : false;
 
   const handleCreateTask = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -193,12 +194,13 @@ export default function TasksPage() {
                     <select
                       value={taskForm.priority}
                       onChange={(e) => setTaskForm({ ...taskForm, priority: e.target.value })}
-                      className="rounded-xl border border-gray-200 px-3 py-2 text-sm dark:border-gray-800 dark:bg-gray-900 dark:text-white"
+                      disabled={!isTaskMgr}
+                      className="rounded-xl border border-gray-200 px-3 py-2 text-sm disabled:opacity-60 dark:border-gray-800 dark:bg-gray-900 dark:text-white"
                     >
                       <option value="LOW">LOW</option>
                       <option value="MEDIUM">MEDIUM</option>
                       <option value="HIGH">HIGH</option>
-                      <option value="URGENT">URGENT</option>
+                      {isTaskMgr && <option value="URGENT">URGENT</option>}
                     </select>
                     <input
                       type="date"
@@ -207,18 +209,20 @@ export default function TasksPage() {
                       className="rounded-xl border border-gray-200 px-3 py-2 text-sm dark:border-gray-800 dark:bg-gray-900 dark:text-white"
                     />
                   </div>
-                  <select
-                    value={taskForm.assignedToId}
-                    onChange={(e) => setTaskForm({ ...taskForm, assignedToId: e.target.value })}
-                    className="w-full rounded-xl border border-gray-200 px-3 py-2 text-sm dark:border-gray-800 dark:bg-gray-900 dark:text-white"
-                  >
-                    <option value="">Unassigned</option>
-                    {employees.map((emp) => (
-                      <option key={emp.id} value={emp.id}>
-                        {emp.name} ({emp.departmentCode} · {emp.position})
-                      </option>
-                    ))}
-                  </select>
+                  {isTaskMgr && (
+                    <select
+                      value={taskForm.assignedToId}
+                      onChange={(e) => setTaskForm({ ...taskForm, assignedToId: e.target.value })}
+                      className="w-full rounded-xl border border-gray-200 px-3 py-2 text-sm dark:border-gray-800 dark:bg-gray-900 dark:text-white"
+                    >
+                      <option value="">Unassigned</option>
+                      {employees.map((emp) => (
+                        <option key={emp.id} value={emp.id}>
+                          {emp.name} ({emp.departmentCode} · {emp.position})
+                        </option>
+                      ))}
+                    </select>
+                  )}
                   <textarea
                     rows={2}
                     placeholder="Description (optional)"
@@ -300,23 +304,44 @@ export default function TasksPage() {
                               <div className="flex flex-wrap gap-1.5">
                                 {editable &&
                                   (() => {
+                                    const canVerify = user ? canVerifyTaskCompletion(user, task) : false;
                                     const options: TaskStatus[] = [];
-                                    if (col.id === "TODO") options.push("IN_PROGRESS");
-                                    else if (col.id === "IN_PROGRESS") options.push("REVIEW");
-                                    else if (col.id === "REVIEW") options.push("COMPLETED");
-                                    else if (col.id === "COMPLETED")
-                                      options.push("IN_PROGRESS", "REVIEW");
+                                    if (col.id === "TODO") {
+                                      options.push("IN_PROGRESS");
+                                      if (canVerify) options.push("COMPLETED");
+                                    } else if (col.id === "IN_PROGRESS") {
+                                      options.push("REVIEW");
+                                      if (canVerify) options.push("COMPLETED");
+                                    } else if (col.id === "REVIEW") {
+                                      if (canVerify) options.push("COMPLETED", "IN_PROGRESS");
+                                    } else if (col.id === "COMPLETED" && canVerify) {
+                                      options.push("IN_PROGRESS", "TODO");
+                                    }
+
+                                    if (col.id === "REVIEW" && !canVerify) {
+                                      return (
+                                        <span className="text-[10px] font-semibold text-amber-600">
+                                          Awaiting Manager Approval
+                                        </span>
+                                      );
+                                    }
 
                                     return options.map((statusId) => {
-                                      const targetCol = COLUMNS.find((c) => c.id === statusId);
-                                      if (!targetCol) return null;
+                                      const label =
+                                        statusId === "IN_PROGRESS" && col.id === "REVIEW"
+                                          ? "Request Changes"
+                                          : statusId === "REVIEW"
+                                            ? "Submit for Review"
+                                            : statusId === "COMPLETED"
+                                              ? "Verify & Approve"
+                                              : COLUMNS.find((c) => c.id === statusId)?.title ?? statusId;
                                       return (
                                         <button
                                           key={statusId}
                                           onClick={() => moveTask(task.id, statusId)}
                                           className="rounded-md border border-gray-200 px-2 py-0.5 text-[10px] font-semibold text-gray-600 transition-all hover:bg-gray-50 active:scale-95 dark:border-gray-800 dark:text-gray-400 dark:hover:bg-gray-900"
                                         >
-                                          {targetCol.title}
+                                          {label}
                                         </button>
                                       );
                                     });

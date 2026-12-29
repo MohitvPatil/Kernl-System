@@ -5,7 +5,9 @@ import type {
   AdminAssetRecord,
   AdminTicketRecord,
   AnnouncementRecord,
+  ApprovalRequestRecord,
   AuditLogRecord,
+  BranchRecord,
   ChatMessageRecord,
   CommentRecord,
   ComplianceItemRecord,
@@ -21,11 +23,14 @@ import type {
   OrgSettingsRecord,
   PayrollEntryRow,
   PayrollRunHeaderRow,
+  PolicyRecord,
+  PositionRecord,
   ProjectMemberRecord,
   ProjectRecord,
   SalaryIncrementRequestRecord,
   StaffingRequestRecord,
   TaskRecord,
+  TeamRecord,
   UserManagedDepartmentRow,
   UserRow,
 } from "@/lib/org-types";
@@ -42,6 +47,7 @@ function sqlTs(val: string | null | undefined): string {
 
 async function main() {
   const departments = await readTableRaw<DepartmentRecord>("departments");
+  const teams = await readTableRaw<TeamRecord>("teams");
   const users = await readTableRaw<UserRow>("users");
   const managedDepts = await readTableRaw<UserManagedDepartmentRow>("user_managed_departments");
   const teamHistory = await readTableRaw<EmployeeTeamHistoryRow>("employee_team_history");
@@ -67,6 +73,10 @@ async function main() {
   const hrLeaves = await readTableRaw<LeaveRequestRecord>("hr_leaves");
   const itIncidents = await readTableRaw<ItIncidentRecord>("it_incidents");
   const announcements = await readTableRaw<AnnouncementRecord>("announcements");
+  const branches = await readTableRaw<BranchRecord>("branches");
+  const positions = await readTableRaw<PositionRecord>("positions");
+  const approvalRequests = await readTableRaw<ApprovalRequestRecord>("approval_requests");
+  const policies = await readTableRaw<PolicyRecord>("policies");
 
   const lines: string[] = [
     "-- Generated from normalized /data/<domain>/*.json for Oracle Free Tier import",
@@ -77,6 +87,13 @@ async function main() {
   for (const d of departments) {
     lines.push(
       `INSERT INTO DEPARTMENTS (CODE, NAME, DESCRIPTION, CXO_TITLE, HEAD_USER_ID, COST_CENTER, CREATED_AT, UPDATED_AT) VALUES (${sqlStr(d.code)}, ${sqlStr(d.name)}, ${sqlStr(d.description)}, ${sqlStr(d.cxoTitle)}, ${sqlStr(d.headUserId)}, ${sqlStr(d.costCenter)}, ${sqlTs(d.createdAt)}, ${sqlTs(d.updatedAt)});`
+    );
+  }
+  lines.push("");
+
+  for (const t of teams) {
+    lines.push(
+      `INSERT INTO TEAMS (ID, CODE, NAME, DEPARTMENT_CODE, PROJECT_ID, LEAD_USER_ID, SPRINT_CADENCE, SLA_TIER, LOCATION_HUB, FOCUS_AREAS, CAPACITY, STATUS, DESCRIPTION, CREATED_AT, UPDATED_AT) VALUES (${sqlStr(t.id)}, ${sqlStr(t.code)}, ${sqlStr(t.name)}, ${sqlStr(t.departmentCode)}, ${sqlStr(t.projectId)}, ${sqlStr(t.leadUserId)}, ${sqlStr(t.sprintCadence)}, ${sqlStr(t.slaTier)}, ${sqlStr(t.locationHub)}, ${sqlStr(JSON.stringify(t.focusAreas ?? []))}, ${t.capacity}, ${sqlStr(t.status)}, ${sqlStr(t.description)}, ${sqlTs(t.createdAt)}, ${sqlTs(t.updatedAt)});`
     );
   }
   lines.push("");
@@ -252,6 +269,34 @@ async function main() {
   for (const ann of announcements) {
     lines.push(
       `INSERT INTO ANNOUNCEMENTS (ID, TITLE, BODY, DEPARTMENT_CODE, PINNED, AUTHOR_ID, CREATED_AT) VALUES (${sqlStr(ann.id)}, ${sqlStr(ann.title)}, ${sqlStr(ann.body)}, ${sqlStr(ann.departmentCode)}, ${ann.pinned ? 1 : 0}, ${sqlStr(ann.authorId)}, ${sqlTs(ann.createdAt)});`
+    );
+  }
+  lines.push("");
+
+  for (const br of branches) {
+    lines.push(
+      `INSERT INTO BRANCHES (ID, CODE, NAME, CITY, COUNTRY, TIMEZONE, ADDRESS, IS_HQ, ACTIVE, CREATED_AT) VALUES (${sqlStr(br.id)}, ${sqlStr(br.code)}, ${sqlStr(br.name)}, ${sqlStr(br.city)}, ${sqlStr(br.country)}, ${sqlStr(br.timezone)}, ${sqlStr(br.address)}, ${br.isHeadquarters ? 1 : 0}, ${br.active ? 1 : 0}, ${sqlTs(br.createdAt)});`
+    );
+  }
+  lines.push("");
+
+  for (const pos of positions) {
+    lines.push(
+      `INSERT INTO POSITIONS (ID, CODE, TITLE, DEPARTMENT_CODE, ORG_LEVEL, DEFAULT_SYSTEM_ROLE, DESCRIPTION, ACTIVE, CREATED_AT) VALUES (${sqlStr(pos.id)}, ${sqlStr(pos.code)}, ${sqlStr(pos.title)}, ${sqlStr(pos.departmentCode)}, ${pos.level}, ${sqlStr(pos.defaultSystemRole)}, ${sqlStr(pos.description)}, ${pos.active ? 1 : 0}, ${sqlTs(pos.createdAt)});`
+    );
+  }
+  lines.push("");
+
+  for (const apr of approvalRequests) {
+    lines.push(
+      `INSERT INTO APPROVAL_REQUESTS (ID, REQUEST_NUMBER, REQUEST_TYPE, TITLE, DESCRIPTION, REQUESTED_BY_ID, DEPARTMENT_CODE, WORKFLOW_ID, CURRENT_STEP_ORDER, STATUS, PRIORITY, AMOUNT_INR, HISTORY_JSON, CREATED_AT, UPDATED_AT) VALUES (${sqlStr(apr.id)}, ${sqlStr(apr.requestNumber)}, ${sqlStr(apr.requestType)}, ${sqlStr(apr.title)}, ${sqlStr(apr.description)}, ${sqlStr(apr.requestedById)}, ${sqlStr(apr.departmentCode)}, ${sqlStr(apr.workflowId)}, ${apr.currentStepOrder}, ${sqlStr(apr.status)}, ${sqlStr(apr.priority)}, ${apr.amountInr ?? "NULL"}, ${sqlStr(JSON.stringify(apr.history))}, ${sqlTs(apr.createdAt)}, ${sqlTs(apr.updatedAt)});`
+    );
+  }
+  lines.push("");
+
+  for (const pol of policies) {
+    lines.push(
+      `INSERT INTO POLICIES (ID, CODE, TITLE, CATEGORY, VERSION, SUMMARY, EFFECTIVE_DATE, OWNER_DEPT, PUBLISHED) VALUES (${sqlStr(pol.id)}, ${sqlStr(pol.code)}, ${sqlStr(pol.title)}, ${sqlStr(pol.category)}, ${sqlStr(pol.version)}, ${sqlStr(pol.summary)}, ${sqlStr(pol.effectiveDate)}, ${sqlStr(pol.ownerDepartment)}, ${pol.published ? 1 : 0});`
     );
   }
 

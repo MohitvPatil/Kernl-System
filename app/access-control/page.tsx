@@ -5,6 +5,8 @@ import ProtectedRoute from "@/components/auth/ProtectedRoute";
 import Navbar from "@/components/ui/Navbar";
 import useAuth from "@/hooks/useAuth";
 import type { AuditLogRecord, EmployeeView, SystemRole } from "@/lib/org-types";
+import PositionsAndBranchesPanel from "@/components/governance/PositionsAndBranchesPanel";
+import DynamicHierarchyAndRolesPanel from "@/components/governance/DynamicHierarchyAndRolesPanel";
 import {
   ALL_ROLES,
   ROLE_META,
@@ -59,7 +61,9 @@ const KEY_CAPABILITIES = [
 
 export default function AccessControlPage() {
   const { user } = useAuth();
-  const [tab, setTab] = useState<"pyramid" | "roles" | "departments" | "matrix" | "audit">("pyramid");
+  const [tab, setTab] = useState<
+    "pyramid" | "roles" | "departments" | "positions" | "architecture" | "matrix" | "audit"
+  >("pyramid");
   const [employees, setEmployees] = useState<EmployeeView[]>([]);
   const [departments, setDepartments] = useState<DepartmentSummary[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditLogRecord[]>([]);
@@ -375,6 +379,8 @@ export default function AccessControlPage() {
                 { id: "pyramid", label: "Role Pyramid (B2B & B2C)" },
                 { id: "roles", label: "Employees & Role Control" },
                 { id: "departments", label: "Departments & CXO Scope" },
+                { id: "positions", label: "Positions & Branches" },
+                { id: "architecture", label: "Org Tree, Roles & Permissions" },
                 { id: "matrix", label: "Role Permissions Matrix" },
                 { id: "audit", label: "Security Audit Log" },
               ].map((t) => (
@@ -456,15 +462,18 @@ export default function AccessControlPage() {
                   </div>
                 </div>
 
-                {/* Department Hierarchy Pyramid Tiers 3-8 */}
+                {/* Department Hierarchy Pyramid Tiers */}
                 <div className="space-y-3">
-                  {(["DIRECTOR", "MANAGER", "SENIOR", "MID", "JUNIOR", "INTERN"] as SystemRole[]).map(
+                  {(["DIRECTOR", "AUDITOR", "SENIOR_MANAGER", "MANAGER", "TEAM_LEAD", "SENIOR", "MID", "JUNIOR", "INTERN"] as SystemRole[]).map(
                     (tier, idx) => {
                       const tierEmployees = employees.filter((e) => e.systemRole === tier);
                       const widthClass = [
                         "max-w-5xl",
+                        "max-w-5xl",
                         "max-w-6xl",
                         "max-w-6xl",
+                        "max-w-6xl",
+                        "max-w-7xl",
                         "max-w-7xl",
                         "max-w-7xl",
                         "max-w-7xl",
@@ -792,6 +801,10 @@ export default function AccessControlPage() {
                   and compensation visibility. Senior+ Law (`LAW`) members receive `audit:view`.
                 </div>
               </div>
+            ) : tab === "positions" ? (
+              <PositionsAndBranchesPanel />
+            ) : tab === "architecture" ? (
+              <DynamicHierarchyAndRolesPanel />
             ) : (
               <div className="overflow-x-auto rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900">
                 <table className="w-full text-left text-xs">

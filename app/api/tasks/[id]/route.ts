@@ -10,9 +10,10 @@ import {
 } from "@/lib/db/repositories";
 import {
   canDeleteTask,
+  canManageTeamTasks,
   canUpdateTask,
+  canVerifyTaskCompletion,
   canViewProject,
-  getRoleRank,
 } from "@/lib/rbac";
 import { taskUpdateSchema } from "@/lib/validations";
 
@@ -72,14 +73,42 @@ export async function PUT(req: Request, ctx: Ctx) {
     }
 
     const body = taskUpdateSchema.parse(await req.json());
+    const isTaskManager = canManageTeamTasks(actor, task.departmentCode);
 
-    // Interns & Juniors can update status of their own assigned task, not reassign tasks
+    // Only Managers+ can assign/reassign tasks to employees
     if (
       body.assignedToId !== undefined &&
       body.assignedToId !== task.assignedToId &&
-      getRoleRank(actor.systemRole) < getRoleRank("SENIOR")
+      !isTaskManager
     ) {
-      return apiError("Forbidden: only Senior+, Managers, CXOs, or Admin/CEO can reassign tasks", 403);
+      return apiError(
+        "Forbidden: only Managers, Senior Managers, CXOs, CEO, or Admin can assign employees to tasks",
+        403
+      );
+    }
+
+    // Only Managers+ can change task priority (e.g. URGENT)
+    if (
+      body.priority !== undefined &&
+      body.priority !== task.priority &&
+      !isTaskManager
+    ) {
+      return apiError(
+        "Forbidden: only Managers, Senior Managers, CXOs, CEO, or Admin can set task priority",
+        403
+      );
+    }
+
+    // Developers cannot directly verify/approve their own completion: must submit to REVIEW
+    if (
+      body.status === "COMPLETED" &&
+      task.status !== "COMPLETED" &&
+      !canVerifyTaskCompletion(actor, task)
+    ) {
+      return apiError(
+        "Forbidden: submit your completed work to REVIEW; a Manager or Senior Manager will verify and approve completion",
+        403
+      );
     }
 
     const updated = await tasksRepo.update(id, {

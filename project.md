@@ -1,77 +1,46 @@
-# Kernl System — Internal Organization Guide
+# Kernl System — Enterprise Management System (EMS) Guide
 
-Kernl System is an internal operations portal for a **B2B & B2C IT organization** with **5 departments** (`IT`, `HR`, `FINANCE`, `LAW`, `ADMIN`) and a strict **role pyramid**. All data is stored in `/data/*.json` (24 tables) with matching **Oracle Free Tier** SQL (`oracle/schema.sql` and `oracle/seed_from_data.sql`).
-
----
-
-## 1. What Each Department Does
-
-### 1. Information Technology (`IT`) — Head: `CTO` (`CXO`)
-- **Projects & Delivery (`/projects`, `/projects/[id]`)**: Manages B2B SaaS client projects and B2C consumer app releases across `PLANNING`, `ONGOING`, `ON_HOLD`, and `COMPLETED`.
-- **Single-Team Assignment & Bench Rule**: Managers assign employees to project teams with specific roles/positions (`POST /api/projects/[id]/members`). Removing a member sets their `teamStatus` back to `null` (available bench) and archives their assignment in `teamHistory`.
-- **Tasks & Deadlines (`/tasks`, `/deadlines`)**: Kanban board (`TODO` -> `IN_PROGRESS` -> `REVIEW` -> `COMPLETED`), due dates, and task comments (`completed`, `onIt`, `scheduled` metrics tracked per employee).
-- **IT Staffing Requests (`/hr`)**: Managers request new hires or cross-team transfers directly from HR when building a project team.
-- **Production Incidents & SLA Desk (`/projects`)**: Log and resolve `SEV1`–`SEV3` incidents across `B2B_SAAS`, `B2C_APP`, `ORACLE_DB`, and `INFRA_SECURITY` (`INVESTIGATING` -> `MITIGATED` -> `RESOLVED`).
-- **Team Chat (`/chat`)**: Project rooms and 1-on-1 DMs across the organization.
-
-### 2. Human Resources (`HR`) — Head: `CHRO` (`CXO`)
-- **Hiring & Bench Lifecycle (`/hr`, `/employees`)**: Onboards new hires onto the bench (`teamStatus: null`), fulfills IT/department hiring requests, and approves cross-team transfers.
-- **Employee PDF Resumes (`/employees`, `/hr`)**: Upload and view employee resume PDFs (`/api/employees/[id]/resume`) alongside past team history and task stats.
-- **Salary Increment Proposals (`/hr`, `/finance`)**: HR `SENIOR+` (or a Dept `CXO`) proposes pay hikes with effective dates and appraisal notes; Finance reviews and approves before salaries update.
-- **Leaves & WFH (`/hr`)**: Employees apply for `ANNUAL`, `SICK`, `CASUAL`, `PARENTAL`, or `WFH` leave; department Managers or HR `SENIOR+` approve/reject (self-approval blocked).
-- **Automated Offboarding (`/employees`)**: Offboarding an employee (`DELETE /api/employees/[id]`) removes them from active project teams, resets `teamStatus: null`, and automatically opens an `OFFBOARDING` Admin Ops ticket listing their assigned laptops/badges for reclamation.
-
-### 3. Finance & Accounting (`FINANCE`) — Head: `CFO` (`CXO`)
-- **Enterprise P&L & Budgets (`/finance`)**: Tracks B2B contracts + B2C subscription revenue, receivables, approved expenses, department budget limits, and year-to-date net P&L.
-- **Client Invoices (`/finance`)**: Issues B2B/B2C invoices linked to projects, marks them `SENT` / `PAID` / `OVERDUE`, and exports CSV reports.
-- **Expense Approvals (`/finance`)**: Managers submit department/cloud/vendor expenses. Finance `MANAGER` approves expenses up to ₹2,00,000; amounts above ₹2,00,000 require `FINANCE DIRECTOR`, `CFO`, `CEO`, or `ADMIN`.
-- **Salary Increment Approvals (`/finance`)**: Approves/rejects HR proposals (`<= 20%` by Finance `MANAGER+`; `> 20%` or `DIRECTOR`+ targets require Finance `DIRECTOR`, `CFO`, `CEO`, or `ADMIN`).
-- **Monthly Payroll Runs (`/finance`)**: Snapshots active salaries into `payroll_runs.json` and exports payroll CSV sheets.
-
-### 4. Law & Compliance (`LAW`) — Head: `CLO` (`CXO`)
-- **Contracts & Agreements Desk (`/law`)**: Tracks `B2B_MSA`, `DPA`, `NDA`, `VENDOR_AGREEMENT`, and `PARTNERSHIP` agreements with counterparties, contract values, and expiry dates. Managers/HR submit drafts; Law `SENIOR+` / `CLO` vet and mark contracts `SIGNED`.
-- **Regulatory Compliance (`/law`)**: Tracks `DPDP`, `GDPR`, `SOC2`, `ISO27001`, and `IP_TRADEMARK` controls with owners, audit dates, and risk status.
-- **Audit Logs (`/access-control`, `/api/audit`)**: Law `SENIOR+` and `CLO` can inspect compliance and security audit trails across the org.
-
-### 5. Corporate Administration & Operations (`ADMIN`) — Head: `CAO` (`CXO`) + Apex `CEO` / `ADMIN`
-- **MDM & Asset Inventory (`/admin-ops`)**: Registers company laptops, phones, servers, security badges, and SaaS seats; assigns assets to staff and reclaims them (`IN_STOCK` / `ASSIGNED` / `MAINTENANCE` / `RETIRED`).
-- **Internal Helpdesk & Facilities (`/admin-ops`)**: Any employee can submit `IT_ACCESS`, `HARDWARE`, `FACILITIES`, `TRAVEL_PROCUREMENT`, or `OFFBOARDING` tickets; `ADMIN` `SENIOR+` / `CAO` triage and resolve them.
-- **Org Announcements & Settings (`/dashboard`, `/settings`, `/access-control`)**: Company/department pinned notices (`CXO`/`DIRECTOR`/`CEO`/`ADMIN`), organization-wide settings, and strict user/role governance.
+Kernl System is a unified **Enterprise Management System (EMS)** for a **B2B & B2C IT organization** covering **12 departments** (`EXEC`, `IT`, `HR`, `FINANCE`, `LAW`, `ADMIN`, `OPERATIONS`, `SALES`, `PROCUREMENT`, `QA`, `SECURITY`, `SUPPORT`) and **12 roles across 6 organizational levels**. All 58 relational tables live in `/data/<domain>/*.json` with matching **Oracle Free Tier** SQL (`oracle/schema.sql` and `oracle/seed_from_data.sql`).
 
 ---
 
-## 2. What Every Role Does & Has Access To
+## 1. Department Portals & Capabilities
 
-All logins use strict email + password authentication (`bcryptjs` + HTTP-only JWT cookies).
+1. **Executive Management (`EXEC`)**: Chairman/Owner & CEO oversight, enterprise revenue/spend, 12-department scorecard, risk alerts, and executive sign-offs (`/dashboard`, `/reports`).
+2. **Information Technology (`IT`) — Head: `CTO`**: Projects, Kanban tasks & Manager verification (`/tasks`), SEV1–SEV3 incident SLA desk (`/projects`), software licenses (`/operations`), and helpdesk tickets.
+3. **Human Resources (`HR`) — Head: `CHRO`**: Bench staffing desk, ATS hiring & candidates, attendance, leaves, appraisals, PDF resumes, salary increment proposals, grievances, and automated offboarding (`/hr`, `/employees`).
+4. **Finance & Accounts (`FINANCE`) — Head: `CFO`**: Enterprise P&L, department budgets, B2B/B2C invoicing, tiered expense (`> ₹2L`) and increment (`> 20%`) approvals, and monthly payroll runs (`/finance`).
+5. **Legal & Compliance (`LAW`) — Head: `CLO`**: B2B MSAs/DPAs/NDAs, vendor agreements, regulatory compliance (`DPDP`, `GDPR`, `SOC2`, `ISO27001`), and security audit trails (`/law`, `/access-control`).
+6. **Administration (`ADMIN`) — Head: `CAO`**: MDM laptop/hardware assets, internal helpdesk & offboarding tickets, meeting room bookings, visitor desk, travel approvals (`/admin-ops`), configurable positions & branches (`/access-control`).
+7. **Operations & PMO (`OPERATIONS`) — Head: `COO`**: Agile sprints, velocity tracking, billable/non-billable weekly timesheets, and client deliverables (`/operations`).
+8. **Sales & Marketing (`SALES`) — Head: `CMO`**: B2B client accounts, lead pipeline stages, and client commercial proposals (`/sales`).
+9. **Procurement & Vendor Management (`PROCUREMENT`)**: Approved vendor registry, purchase requests wired into the Approval Engine, Purchase Orders, and Goods Receipts (`/procurement`).
+10. **Quality Assurance (`QA`)**: Test case suites, automated/manual pass-fail execution, defect lifecycle, and QA Lead/Manager release verification (`/qa`).
+11. **Information Security (`SECURITY`) — Head: `CISO`**: Security incident tracking, CVE vulnerability remediation, and quarterly RBAC access reviews (`/security`).
+12. **Customer Support (`SUPPORT`)**: B2B Enterprise & B2C consumer support tickets, SLA breach monitoring, escalations, and CSAT scores (`/support`).
 
-| Role | Rank | Scope | What They Can Do & Access |
+---
+
+## 2. Core Cross-Department Systems
+
+- **16 Persona Dashboards (`/dashboard`)**: Separate views resolved server-side via `/api/dashboard/summary` for `SUPER_ADMIN`, `CHAIRMAN`, `CEO`, `COO`, `CTO`, `CFO`, `CHRO`, `CISO`, `CLO`, `CMO`, `DEPT_HEAD`, `MANAGER`, `TEAM_LEAD`, `AUDITOR`, `SENIOR_EMPLOYEE`, `EMPLOYEE`, and `INTERN`.
+- **Centralized Approval Workflow Engine (`/approvals`)**: Multi-step sequential workflows (`LEAVE`, `EXPENSE`, `PURCHASE_REQUEST`, `CLIENT_CONTRACT`, `IT_ACCESS`) enforcing **separation of duties** (self-approval returns `403`), monetary thresholds, `RETURNED`/`ESCALATED`/`CANCELLED` states, and immutable history trails.
+- **Central Employee Self-Service Portal (`/portal`)**: Daily attendance check-in/out (`PRESENT`/`WFH`), personal salary slips, holiday calendar, company policies handbook, travel requests, and confidential HR grievances.
+- **Enterprise Reports & Analytics (`/reports`)**: RBAC-gated real-time reports with Recharts visualizations, CSV export (`?format=csv`), and Printable PDF output.
+- **Notifications & Team Chat (`/api/notifications`, `/chat`)**: Live unread notification bell triggered by approvals, assignments, and operational updates alongside project rooms and 1-on-1 DMs.
+
+---
+
+## 3. Role Hierarchy & Access Boundaries
+
+| Role | Rank | Scope | Access Summary |
 |---|---:|---|---|
-| **`ADMIN`** (System Admin) | 100 | Global (All 5 Depts) | Full control over every module, user, role assignment, CXO dept ownership, org settings, finance, HR, legal, admin ops, and audit logs. |
-| **`CEO`** | 100 | Global (All 5 Depts) | Complete executive control matching `ADMIN` across all 5 departments, budgets, approvals, hiring, announcements, and audit logs. |
-| **`CXO`** (`CTO`, `CHRO`, `CLO`, `CFO`, `CAO`) | 80 | Assigned Dept | Full control within their assigned department (provision/edit staff up to `DIRECTOR`, manage dept projects/tasks/chat, view dept PII/salaries & audit logs, post announcements, propose dept increments). Cross-dept writes return `403`. |
-| **`DIRECTOR`** (VP / Director) | 65 | Assigned Dept | Oversees department divisions, creates/manages projects & teams, requests staff from HR, manages roles up to `MANAGER`, views dept audit logs, approves dept leaves, posts dept announcements. `FINANCE DIRECTOR` approves all increments & expenses (`> 20%` and `> ₹2L`). |
-| **`MANAGER`** | 50 | Team / Pod | Creates/manages projects, assigns/removes project team members (`teamStatus` lifecycle), submits HR hiring/transfer requests, creates/assigns tasks, submits contracts & expenses, approves team leaves. `FINANCE MANAGER` manages invoices/payroll & approves increments `<= 20%` / expenses `<= ₹2L`. |
-| **`SENIOR`** (Lead / Specialist) | 35 | Squad + Dept Desk | Creates/edits own projects, assigns tasks, mentors juniors. Plus **Department Specialist Powers**: <br>• **`IT SENIOR`**: Mitigates/resolves SEV1–SEV3 incidents.<br>• **`HR SENIOR`**: Hires onto bench, approves transfers, uploads/views resumes, views non-exec PII/salaries, proposes increments, approves leaves.<br>• **`FINANCE SENIOR`**: Views enterprise P&L ledger, invoices, expenses, and employee salaries.<br>• **`LAW SENIOR`**: Vets/signs contracts, updates DPDP/GDPR/SOC2 compliance, views audit logs.<br>• **`ADMIN SENIOR`**: Assigns/reclaims MDM assets and resolves helpdesk/offboarding tickets. |
-| **`MID`** | 25 | Assigned Dept | Views dept projects & directory (`salary`/`phone`/`address` hidden), creates & updates own tasks, uses Team Chat, applies for leaves, raises Admin Ops tickets, logs IT incidents. |
-| **`JUNIOR`** | 15 | Assigned Dept | Executes assigned tasks & creates basic tasks (`tasks:create`, `tasks:update_own`), chats, applies for leaves, raises Admin Ops tickets, logs IT incidents. No deletes, no role edits, no PII/finance access. |
-| **`INTERN`** | 5 | Assigned Projects Only | Strictly sees only projects they are assigned to, updates status/comments on their own assigned tasks only. Can chat, apply for leaves, raise helpdesk tickets, and log incidents. Blocked from creating/deleting projects or tasks, viewing peers' PII/salaries, or viewing audit logs. |
-
----
-
-## 3. System Check: Applied vs Remaining (Real-Org Comparison)
-
-### Verified & Working End-to-End
-- **5-Department Isolation + Role Pyramid**: `ADMIN`/`CEO` global control, per-dept `CXO` locks (`403` cross-dept), and specialist permissions for `HR`, `FINANCE`, `LAW`, `ADMIN`, and `IT`.
-- **Single-Team Enforcement + Bench (`teamStatus: null`)**: Project removal resets employee `teamStatus` to `null`; hiring/transfers flow through HR; employee resumes are stored and served as PDFs.
-- **Cross-Department Workflows**:
-  - `IT Manager` -> **HR Staffing Desk** -> **New Hire** -> `IT Team` -> `Team Chat`.
-  - `HR` -> **Salary Increment Proposal** -> **Finance Tiered Approval** -> **Updated Salary & Payroll CSV**.
-  - `IT/Manager` -> **Contract Submission** -> **Law Review & Sign-Off**.
-  - `HR/CXO Offboarding` -> **Project Team Removal (`teamStatus: null`)** -> **Auto-Created Admin Ops `OFFBOARDING` Ticket** to reclaim assets & revoke access.
-
-### Remaining Items (Production Deployment Only)
-These require external cloud credentials/services when moving beyond local `/data` testing:
-1. **Oracle Autonomous DB Cutover**: Run `oracle/schema.sql` + `oracle/seed_from_data.sql` and wire `node-oracledb` behind `lib/db/repositories.ts`.
-2. **External Notifications**: Connect SMTP / Slack / Teams webhooks for instant email/push alerts on leave approvals, SEV1 incidents, and offboarding tickets.
-3. **Enterprise SSO & Payment Webhooks**: Connect SAML/OIDC (Okta/Google Workspace) for corporate SSO and Razorpay/Stripe webhooks to auto-reconcile B2C/B2B invoices.
-4. **Object Storage for Resumes/Contracts**: Store uploaded PDF resumes and signed MSA PDFs in OCI Object Storage / S3 instead of local disk uploads.
+| **`ADMIN`** (Super Admin) | 100 | Global Technical | Manages users, roles, configurable positions, branches, integrations, audit logs, and system settings. |
+| **`CEO`** (`Chairman` / `CEO`) | 100 | Global Enterprise | Full executive visibility across all 12 departments, financial summaries, strategic approvals, and compliance. |
+| **`CXO`** (`COO`, `CTO`, `CFO`, `CHRO`, `CISO`, `CLO`, `CMO`, `CAO`) | 95 | Assigned Dept | Full department executive control inside their assigned department (`403` cross-department). |
+| **`DIRECTOR`** (Department Head) | 75 | Assigned Dept | Division/dept oversight, budgets, staffing, approvals, and task verification. |
+| **`AUDITOR`** | 70 | Global Read-Only | Independent read-only review of audit logs, finance P&L, contracts, compliance, and approvals (`403` on all mutations). |
+| **`SENIOR_MANAGER`** / **`MANAGER`** | 60 / 50 | Dept / Team | Assigns tasks & staff, marks `URGENT`, verifies developer `REVIEW -> COMPLETED`, approves standard workflows & leaves. |
+| **`TEAM_LEAD`** | 42 | Squad | Level 4 supervisor distributing squad tasks and reviewing WIP/QA submissions before Manager completion sign-off. |
+| **`SENIOR`** / **`MID`** / **`JUNIOR`** | 35–15 | Individual + Dept Desk | Executes assigned tasks (`TODO -> IN_PROGRESS -> REVIEW`), uses Portal (`/portal`), submits expenses/leaves; `SENIOR` gets domain desk authority (`HR`, `FINANCE`, `LAW`, `IT`, `QA`, `SECURITY`). |
+| **`INTERN`** | 5 | Assigned Projects | Restricted trainee access: assigned projects & tasks only (`REVIEW` submission), Portal attendance/leaves, helpdesk, and chat. |

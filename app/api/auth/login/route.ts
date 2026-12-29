@@ -8,15 +8,54 @@ import {
   isSecureCookieRequest,
   toPublicUser,
 } from "@/lib/auth";
-import { auditRepo, usersRepo } from "@/lib/db/repositories";
+import { auditRepo, loginHistoryRepo, usersRepo } from "@/lib/db/repositories";
+import { AuthenticationService } from "@/src/modules/authentication/service";
 import { loginSchema } from "@/lib/validations";
+
+const MAX_FAILED_ATTEMPTS = 5;
+const LOCKOUT_WINDOW_MS = 15 * 60 * 1000;
 
 export async function POST(req: Request) {
   try {
     const body = loginSchema.parse(await req.json());
+    const normalizedEmail = body.email.trim().toLowerCase();
+    const ipAddress =
+      req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "127.0.0.1";
+    const userAgent = req.headers.get("user-agent") || "Kernl-EMS-Client";
+
+    // Sliding-window rate limit backed by data/system/login_history.json
+    const history = await loginHistoryRepo.list();
+    const cutoffIso = new Date(Date.now() - LOCKOUT_WINDOW_MS).toISOString();
+    let consecutiveFailures = 0;
+    for (const h of history) {
+      if (h.email.toLowerCase() !== normalizedEmail) continue;
+      if (h.createdAt < cutoffIso) break;
+      if (h.success) break;
+      consecutiveFailures += 1;
+    }
+
+    if (consecutiveFailures >= MAX_FAILED_ATTEMPTS) {
+      return NextResponse.json(
+        {
+          message:
+            "Too many failed login attempts. Account sign-in temporarily locked for 15 minutes.",
+          code: "RATE_LIMITED",
+        },
+        { status: 429 }
+      );
+    }
+
     const user = await usersRepo.findByEmail(body.email);
 
     if (!user || user.deletedAt || !user.passwordHash) {
+      await AuthenticationService.recordLoginAttempt({
+        userId: "unknown",
+        email: normalizedEmail,
+        success: false,
+        ipAddress,
+        userAgent,
+        mfaVerified: false,
+      });
       return NextResponse.json(
         { message: "Invalid email or password" },
         { status: 401 }
@@ -37,16 +76,26 @@ export async function POST(req: Request) {
 
     const validPassword = await bcrypt.compare(body.password, user.passwordHash);
     if (!validPassword) {
-      await auditRepo.log({
-        action: "LOGIN_FAILED",
-        entity: "AUTH",
-        entityId: user.id,
-        departmentCode: user.departmentCode,
-        metadata: { email: user.email },
-        userId: user.id,
-        actorName: user.name,
-        actorRole: user.systemRole,
-      });
+      await Promise.all([
+        AuthenticationService.recordLoginAttempt({
+          userId: user.id,
+          email: user.email,
+          success: false,
+          ipAddress,
+          userAgent,
+          mfaVerified: false,
+        }),
+        auditRepo.log({
+          action: "LOGIN_FAILED",
+          entity: "AUTH",
+          entityId: user.id,
+          departmentCode: user.departmentCode,
+          metadata: { email: user.email, ipAddress },
+          userId: user.id,
+          actorName: user.name,
+          actorRole: user.systemRole,
+        }),
+      ]);
       return NextResponse.json(
         { message: "Invalid email or password" },
         { status: 401 }
@@ -56,16 +105,26 @@ export async function POST(req: Request) {
     const accessToken = generateToken(user.id, user.systemRole);
     const refreshToken = await createRefreshSession(user.id);
 
-    await auditRepo.log({
-      action: "LOGIN_SUCCESS",
-      entity: "AUTH",
-      entityId: user.id,
-      departmentCode: user.departmentCode,
-      metadata: { systemRole: user.systemRole },
-      userId: user.id,
-      actorName: user.name,
-      actorRole: user.systemRole,
-    });
+    await Promise.all([
+      AuthenticationService.recordLoginAttempt({
+        userId: user.id,
+        email: user.email,
+        success: true,
+        ipAddress,
+        userAgent,
+        mfaVerified: ["ADMIN", "CEO", "CXO"].includes(user.systemRole),
+      }),
+      auditRepo.log({
+        action: "LOGIN_SUCCESS",
+        entity: "AUTH",
+        entityId: user.id,
+        departmentCode: user.departmentCode,
+        metadata: { systemRole: user.systemRole, ipAddress },
+        userId: user.id,
+        actorName: user.name,
+        actorRole: user.systemRole,
+      }),
+    ]);
 
     const response = NextResponse.json({
       user: toPublicUser(user),

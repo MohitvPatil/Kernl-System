@@ -21,6 +21,7 @@ import {
   controlsDepartment,
   getAssignableRoles,
   getRoleRank,
+  isAuditor,
   isGlobalController,
 } from "@/lib/rbac";
 import { employeeCreateSchema } from "@/lib/validations";
@@ -60,11 +61,23 @@ export async function GET(req: Request) {
     })
     .map((u) => {
       const canSeeSensitive = canViewSensitiveEmployeeData(actor, u);
-      const userProjects = members
-        .filter((m) => m.userId === u.id)
-        .map((m) => projectMap.get(m.projectId))
-        .filter((t): t is string => Boolean(t));
-      const userTasks = tasks.filter((t) => t.assignedToId === u.id);
+      const sameDeptOrLeadership =
+        u.id === actor.id ||
+        isGlobalController(actor) ||
+        isAuditor(actor) ||
+        controlsDepartment(actor, u.departmentCode) ||
+        u.departmentCode === actor.departmentCode ||
+        (actor.departmentCode === "HR" && getRoleRank(actor.systemRole) >= getRoleRank("SENIOR"));
+
+      const userProjects = sameDeptOrLeadership
+        ? members
+            .filter((m) => m.userId === u.id)
+            .map((m) => projectMap.get(m.projectId))
+            .filter((t): t is string => Boolean(t))
+        : [];
+      const userTasks = sameDeptOrLeadership
+        ? tasks.filter((t) => t.assignedToId === u.id)
+        : [];
 
       return {
         id: u.id,
@@ -87,17 +100,19 @@ export async function GET(req: Request) {
         sensitiveRestricted: !canSeeSensitive,
         projects: userProjects,
         imageUrl: u.imageUrl,
-        teamStatus: u.teamStatus ?? null,
-        currentProjectId: u.currentProjectId ?? null,
-        currentTeamPosition: u.currentTeamPosition ?? null,
-        teamHistory: u.teamHistory ?? [],
-        resumeFileName: u.resumeFileName ?? null,
-        resumeUploadedAt: u.resumeUploadedAt ?? null,
-        taskStats: {
-          completed: userTasks.filter((t) => t.status === "COMPLETED").length,
-          onIt: userTasks.filter((t) => t.status === "IN_PROGRESS" || t.status === "REVIEW").length,
-          scheduled: userTasks.filter((t) => t.status === "TODO").length,
-        },
+        teamStatus: sameDeptOrLeadership ? u.teamStatus ?? null : null,
+        currentProjectId: sameDeptOrLeadership ? u.currentProjectId ?? null : null,
+        currentTeamPosition: sameDeptOrLeadership ? u.currentTeamPosition ?? null : null,
+        teamHistory: sameDeptOrLeadership ? u.teamHistory ?? [] : [],
+        resumeFileName: canSeeSensitive ? u.resumeFileName ?? null : null,
+        resumeUploadedAt: canSeeSensitive ? u.resumeUploadedAt ?? null : null,
+        taskStats: sameDeptOrLeadership
+          ? {
+              completed: userTasks.filter((t) => t.status === "COMPLETED").length,
+              onIt: userTasks.filter((t) => t.status === "IN_PROGRESS" || t.status === "REVIEW").length,
+              scheduled: userTasks.filter((t) => t.status === "TODO").length,
+            }
+          : undefined,
       };
     });
 

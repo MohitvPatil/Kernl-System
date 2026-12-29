@@ -203,11 +203,18 @@ export function buildFinanceSeedData(users: UserRow[]): {
   ];
 
   const departmentBudgets: DepartmentBudgetRecord[] = [
+    { departmentCode: "EXEC", fiscalYear: "FY2026-27", annualBudget: 12000000, notes: "Executive governance & strategic reserve", updatedById: "usr-cfo-006", updatedAt: NOW_ISO },
     { departmentCode: "IT", fiscalYear: "FY2026-27", annualBudget: 48000000, notes: "Engineering, Cloud, B2B/B2C delivery", updatedById: "usr-cfo-006", updatedAt: NOW_ISO },
     { departmentCode: "HR", fiscalYear: "FY2026-27", annualBudget: 16000000, notes: "Hiring, payroll ops, L&D", updatedById: "usr-cfo-006", updatedAt: NOW_ISO },
     { departmentCode: "LAW", fiscalYear: "FY2026-27", annualBudget: 13500000, notes: "Contracts, privacy & external counsel", updatedById: "usr-cfo-006", updatedAt: NOW_ISO },
     { departmentCode: "FINANCE", fiscalYear: "FY2026-27", annualBudget: 15000000, notes: "Audit, tax, billing & FinOps", updatedById: "usr-cfo-006", updatedAt: NOW_ISO },
-    { departmentCode: "ADMIN", fiscalYear: "FY2026-27", annualBudget: 24000000, notes: "Facilities, devices & procurement", updatedById: "usr-cfo-006", updatedAt: NOW_ISO },
+    { departmentCode: "ADMIN", fiscalYear: "FY2026-27", annualBudget: 24000000, notes: "Facilities, devices & workplace ops", updatedById: "usr-cfo-006", updatedAt: NOW_ISO },
+    { departmentCode: "OPERATIONS", fiscalYear: "FY2026-27", annualBudget: 18500000, notes: "PMO, sprints, & delivery tooling", updatedById: "usr-cfo-006", updatedAt: NOW_ISO },
+    { departmentCode: "SALES", fiscalYear: "FY2026-27", annualBudget: 21000000, notes: "B2B growth, events & marketing", updatedById: "usr-cfo-006", updatedAt: NOW_ISO },
+    { departmentCode: "PROCUREMENT", fiscalYear: "FY2026-27", annualBudget: 19000000, notes: "Vendor contracts & hardware procurement", updatedById: "usr-cfo-006", updatedAt: NOW_ISO },
+    { departmentCode: "QA", fiscalYear: "FY2026-27", annualBudget: 11000000, notes: "Automation grid & device lab", updatedById: "usr-cfo-006", updatedAt: NOW_ISO },
+    { departmentCode: "SECURITY", fiscalYear: "FY2026-27", annualBudget: 14500000, notes: "SOC SIEM, pen-testing & MFA keys", updatedById: "usr-cfo-006", updatedAt: NOW_ISO },
+    { departmentCode: "SUPPORT", fiscalYear: "FY2026-27", annualBudget: 12500000, notes: "Customer helpdesk & SLA operations", updatedById: "usr-cfo-006", updatedAt: NOW_ISO },
   ];
 
   const payrollRunId = "pay-2026-04";
