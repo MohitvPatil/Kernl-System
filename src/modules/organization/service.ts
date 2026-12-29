@@ -12,6 +12,7 @@ import {
 import { AppError } from "@/src/common/errors/AppError";
 import type { AuthContext } from "@/src/middleware/authContext";
 import { assertAuthorized } from "@/src/middleware/policyGuard";
+import { syncUserRoleToPosition } from "@/src/modules/positions/service";
 
 export class OrganizationService {
   static async getHierarchyTree() {
@@ -130,16 +131,25 @@ export class OrganizationService {
 
     const posObj = input.targetPositionId
       ? positions.find((p) => p.id === input.targetPositionId)
-      : positions.find((p) => p.departmentCode === targetDept.code && p.active);
+      : input.targetPositionTitle
+        ? positions.find((p) => p.title.toLowerCase() === input.targetPositionTitle?.trim().toLowerCase() && p.active)
+        : positions.find((p) => p.departmentCode === targetDept.code && p.active);
 
     const newTitle = input.targetPositionTitle || posObj?.title || targetUser.position;
     const now = new Date().toISOString();
 
-    // Close previous active position history entries for this user
     for (const ep of empPositions) {
       if (ep.userId === targetUser.id && ep.effectiveTo === null) {
         await employeePositionsRepo.update(ep.id, { effectiveTo: now });
       }
+    }
+
+    // Automatically synchronize user's role to the assigned org position when matched
+    if (posObj) {
+      await syncUserRoleToPosition(ctx.user, targetUser.id, posObj, {
+        departmentCode: targetDept.code,
+        branchId: input.targetBranchId ?? targetUser.branchId ?? null,
+      });
     }
 
     const posHistory = await employeePositionsRepo.create({
@@ -157,7 +167,6 @@ export class OrganizationService {
       changeReason: input.reason,
     });
 
-    // Update cached user department & position cleanly without elevating role automatically
     const updatedUser = await usersRepo.update(targetUser.id, {
       departmentCode: targetDept.code,
       position: newTitle,

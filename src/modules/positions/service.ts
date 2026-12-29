@@ -3,11 +3,127 @@ import {
   employeePositionsRepo,
   positionsRepo,
   reportingRelationshipsRepo,
+  roleAssignmentsRepo,
+  rolesEntityRepo,
+  userRolesRepo,
   usersRepo,
 } from "@/lib/db/repositories";
+import type { PositionRecord, SystemRole } from "@/lib/org-types";
 import { AppError } from "@/src/common/errors/AppError";
 import type { AuthContext } from "@/src/middleware/authContext";
 import { assertAuthorized } from "@/src/middleware/policyGuard";
+
+const ROLE_ID_BY_SYSTEM: Record<SystemRole, string> = {
+  ADMIN: "rol-super-admin",
+  CEO: "rol-ceo",
+  CXO: "rol-cxo",
+  DIRECTOR: "rol-dept-head",
+  AUDITOR: "rol-auditor",
+  SENIOR_MANAGER: "rol-sr-mgr",
+  MANAGER: "rol-mgr",
+  TEAM_LEAD: "rol-tl",
+  SENIOR: "rol-senior",
+  MID: "rol-emp",
+  JUNIOR: "rol-emp",
+  INTERN: "rol-intern",
+};
+
+export async function syncUserRoleToPosition(
+  actor: { id: string; name: string; systemRole: SystemRole },
+  targetUserId: string,
+  position: PositionRecord,
+  options?: { departmentCode?: string; branchId?: string | null }
+) {
+  const targetUser = await usersRepo.findById(targetUserId);
+  if (!targetUser) throw new AppError("Employee not found", 404, "NOT_FOUND");
+
+  const nextRole = position.defaultSystemRole;
+
+  // Enforce strict rule: CEO cannot be Admin and CEO cannot assign Admin role
+  if (actor.systemRole === "CEO" && nextRole === "ADMIN") {
+    throw new AppError(
+      "Forbidden: CEO cannot assign System Admin privileges or position",
+      403,
+      "CEO_CANNOT_BE_ADMIN"
+    );
+  }
+  if (targetUser.systemRole === "CEO" && nextRole === "ADMIN") {
+    throw new AppError(
+      "Forbidden: CEO and System Admin are mutually exclusive roles",
+      403,
+      "CEO_CANNOT_BE_ADMIN"
+    );
+  }
+  if (targetUser.systemRole === "ADMIN" && nextRole === "CEO") {
+    throw new AppError(
+      "Forbidden: System Admin cannot be promoted into CEO role",
+      403,
+      "CEO_CANNOT_BE_ADMIN"
+    );
+  }
+
+  const nextDept = (options?.departmentCode || targetUser.departmentCode || position.departmentCode).toUpperCase();
+  const nextManaged =
+    nextRole === "ADMIN" || nextRole === "CEO"
+      ? ["*"]
+      : nextRole === "CXO"
+        ? [nextDept]
+        : [];
+
+  await usersRepo.update(targetUser.id, {
+    position: position.title,
+    positionId: position.id,
+    systemRole: nextRole,
+    departmentCode: nextDept,
+    managedDepartments: nextManaged,
+    ...(options?.branchId !== undefined ? { branchId: options.branchId } : {}),
+  });
+
+  // Synchronize primary USER_ROLES grant cleanly to the position's role
+  const [roles, userRoles] = await Promise.all([
+    rolesEntityRepo.list(),
+    userRolesRepo.list(),
+  ]);
+  const targetRoleId = ROLE_ID_BY_SYSTEM[nextRole] ?? "rol-emp";
+  const matchedRole =
+    roles.find((r) => r.id === targetRoleId) ??
+    roles.find((r) => r.mappedSystemRole === nextRole && r.isSystem) ??
+    roles[0];
+
+  if (matchedRole) {
+    const now = new Date().toISOString();
+    for (const ur of userRoles) {
+      if (ur.userId === targetUser.id && ur.active && !ur.isTemporary) {
+        await userRolesRepo.update(ur.id, { active: false, revokedAt: now });
+      }
+    }
+    await userRolesRepo.create({
+      userId: targetUser.id,
+      roleId: matchedRole.id,
+      scopeDepartmentCode:
+        nextRole === "ADMIN" || nextRole === "CEO" || nextRole === "AUDITOR" ? null : nextDept,
+      scopeBranchId: options?.branchId ?? null,
+      isTemporary: false,
+      delegatedById: null,
+      expiresAt: null,
+      active: true,
+      grantedById: actor.id,
+      grantedAt: now,
+      revokedAt: null,
+    });
+    await roleAssignmentsRepo.create({
+      userId: targetUser.id,
+      roleId: matchedRole.id,
+      roleCode: matchedRole.code,
+      eventType: "TRANSFERRED",
+      actorId: actor.id,
+      notes: `Role automatically synced to position '${position.title}' (${position.code})`,
+      createdAt: now,
+    });
+  }
+
+  return nextRole;
+}
 
 export class PositionsService {
   static async listPositions(includeInactive: boolean) {
@@ -46,17 +162,16 @@ export class PositionsService {
     const isPrimary = input.isPrimary ?? true;
 
     if (isPrimary) {
+      await syncUserRoleToPosition(ctx.user, user.id, position, {
+        departmentCode: input.departmentCode,
+        branchId: input.branchId,
+      });
+
       for (const ep of history) {
         if (ep.userId === user.id && ep.isPrimary && ep.effectiveTo === null) {
           await employeePositionsRepo.update(ep.id, { effectiveTo: now });
         }
       }
-      await usersRepo.update(user.id, {
-        position: position.title,
-        positionId: position.id,
-        ...(input.departmentCode ? { departmentCode: input.departmentCode.toUpperCase() } : {}),
-        ...(input.branchId !== undefined ? { branchId: input.branchId } : {}),
-      });
     }
 
     const created = await employeePositionsRepo.create({
@@ -83,6 +198,7 @@ export class PositionsService {
         userId: user.id,
         positionCode: position.code,
         positionTitle: position.title,
+        syncedRole: isPrimary ? position.defaultSystemRole : undefined,
       },
       userId: ctx.user.id,
       actorName: ctx.user.name,
@@ -118,7 +234,6 @@ export class PositionsService {
 
     const relType = input.relationshipType ?? "PRIMARY";
     if (relType === "PRIMARY") {
-      // Walk upwards from managerId to verify employeeId is NOT an ancestor of managerId
       const managerByEmp = new Map<string, string>();
       for (const rel of allRelations) {
         if (rel.relationshipType === "PRIMARY" && rel.effectiveTo === null) {

@@ -111,7 +111,16 @@ export function buildFoundationSeedData(
   };
 
   bind("rol-super-admin", permissions.map((p) => p.key));
-  bind("rol-ceo", permissions.map((p) => p.key));
+  bind("rol-ceo", [
+    "org:divisions:view", "org:transfers:manage", "org:hierarchy:manage",
+    "positions:catalog:view", "positions:assignments:assign",
+    "approvals:workflows:configure", "approvals:requests:approve", "approvals:requests:reject",
+    "finance:expense_claims:view", "finance:expense_claims:approve", "finance:ledger:view", "finance:ledger:export",
+    "hr:sensitive_pii:view", "hr:records:upload",
+    "legal:confidential_docs:view", "legal:contracts:approve",
+    "audit:logs:view", "audit:logs:export",
+    "dashboards:preferences:configure",
+  ]);
   bind("rol-cxo", [
     "org:divisions:view", "org:divisions:configure", "org:transfers:manage", "org:hierarchy:manage",
     "positions:catalog:view", "positions:catalog:configure", "positions:assignments:assign",

@@ -121,8 +121,10 @@ export function canManageEmployee(
   target: Pick<UserRecord, "id" | "departmentCode" | "systemRole">
 ): boolean {
   if (isAuditor(actor)) return false;
-  if (isGlobalController(actor)) return true;
   if (actor.id === target.id) return false;
+  // CEO cannot manage or suspend System Admin accounts
+  if (target.systemRole === "ADMIN" && actor.systemRole !== "ADMIN") return false;
+  if (isGlobalController(actor)) return true;
 
   const actorRank = getRoleRank(actor.systemRole);
   const targetRank = getRoleRank(target.systemRole);

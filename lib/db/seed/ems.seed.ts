@@ -108,6 +108,7 @@ export function buildEmsSeedData(users: UserRow[]): {
   ];
 
   const posSpecs: Array<Omit<PositionRecord, "id" | "active" | "createdAt" | "updatedAt">> = [
+    { code: "POS-SYS-ADMIN", title: "System Administrator", departmentCode: "ADMIN", level: 1, defaultSystemRole: "ADMIN", description: "Technical platform administrator (mutually exclusive with CEO)." },
     { code: "POS-CHAIR", title: "Chairman / Owner", departmentCode: "EXEC", level: 1, defaultSystemRole: "CEO", description: "Apex organization owner and board chair." },
     { code: "POS-CEO", title: "Chief Executive Officer (CEO)", departmentCode: "EXEC", level: 1, defaultSystemRole: "CEO", description: "Enterprise executive supervision & strategy." },
     { code: "POS-COO", title: "Chief Operating Officer (COO)", departmentCode: "OPERATIONS", level: 1, defaultSystemRole: "CXO", description: "Global delivery operations & PMO leadership." },

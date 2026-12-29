@@ -8,6 +8,7 @@ import {
   isSecureCookieRequest,
   toPublicUser,
 } from "@/lib/auth";
+import { verifyTotp } from "@/lib/totp";
 import { auditRepo, loginHistoryRepo, usersRepo } from "@/lib/db/repositories";
 import { AuthenticationService } from "@/src/modules/authentication/service";
 import { loginSchema } from "@/lib/validations";
@@ -62,13 +63,30 @@ export async function POST(req: Request) {
       );
     }
 
+    if (user.status === "SUSPENDED") {
+      await AuthenticationService.recordLoginAttempt({
+        userId: user.id,
+        email: user.email,
+        success: false,
+        ipAddress,
+        userAgent,
+        mfaVerified: false,
+      });
+      return NextResponse.json(
+        {
+          message:
+            "You are suspended. You cannot access the system — please contact System Admin or HR.",
+          code: "ACCOUNT_SUSPENDED",
+        },
+        { status: 403 }
+      );
+    }
+
     if (user.status !== "ACTIVE") {
       return NextResponse.json(
         {
           message:
-            user.status === "INVITED"
-              ? "Account is pending activation. Complete registration using your Employee ID."
-              : `Account is ${user.status.toLowerCase()}. Contact HR or System Admin.`,
+            "Account is pending activation. Complete registration using your Employee ID.",
         },
         { status: 403 }
       );
@@ -102,6 +120,39 @@ export async function POST(req: Request) {
       );
     }
 
+    let verifiedTotp = false;
+    if (user.mfaEnabled && user.mfaSecret) {
+      if (!body.mfaCode) {
+        return NextResponse.json(
+          {
+            message: "Multi-factor authentication required. Enter your 6-digit authenticator code.",
+            code: "MFA_REQUIRED",
+            mfaRequired: true,
+          },
+          { status: 401 }
+        );
+      }
+      if (!verifyTotp(user.mfaSecret, body.mfaCode)) {
+        await AuthenticationService.recordLoginAttempt({
+          userId: user.id,
+          email: user.email,
+          success: false,
+          ipAddress,
+          userAgent,
+          mfaVerified: false,
+        });
+        return NextResponse.json(
+          {
+            message: "Invalid 6-digit MFA code. Please try again.",
+            code: "INVALID_MFA",
+            mfaRequired: true,
+          },
+          { status: 401 }
+        );
+      }
+      verifiedTotp = true;
+    }
+
     const accessToken = generateToken(user.id, user.systemRole);
     const refreshToken = await createRefreshSession(user.id);
 
@@ -112,7 +163,7 @@ export async function POST(req: Request) {
         success: true,
         ipAddress,
         userAgent,
-        mfaVerified: ["ADMIN", "CEO", "CXO"].includes(user.systemRole),
+        mfaVerified: verifiedTotp || ["ADMIN", "CEO", "CXO"].includes(user.systemRole),
       }),
       auditRepo.log({
         action: "LOGIN_SUCCESS",

@@ -32,6 +32,14 @@ export async function POST(req: Request) {
       throw new AppError("User not found", 404, "NOT_FOUND");
     }
 
+    if (!isSelf && target.systemRole === "ADMIN" && ctx.user.systemRole !== "ADMIN") {
+      throw new AppError(
+        "Forbidden: CEO cannot reset System Admin password",
+        403,
+        "CEO_CANNOT_BE_ADMIN"
+      );
+    }
+
     if (isSelf) {
       if (!body.currentPassword || !target.passwordHash) {
         throw new AppError("Current password is required for self-reset", 400, "CURRENT_PASSWORD_REQUIRED");

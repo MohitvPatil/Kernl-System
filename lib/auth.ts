@@ -80,19 +80,31 @@ export function isSecureCookieRequest(req: Request): boolean {
   }
 }
 
-export async function getSessionUser(): Promise<SessionUser | null> {
+export type SessionCheckResult =
+  | { status: "OK"; user: SessionUser }
+  | { status: "SUSPENDED"; userId: string }
+  | { status: "UNAUTHENTICATED" };
+
+export async function getSessionCheck(): Promise<SessionCheckResult> {
   const cookieStore = await cookies();
   const token = cookieStore.get(ACCESS_COOKIE)?.value ?? cookieStore.get(LEGACY_COOKIE)?.value;
-  if (!token) return null;
+  if (!token) return { status: "UNAUTHENTICATED" };
 
   try {
     const payload = verifyToken(token);
     const user = await usersRepo.findById(payload.userId);
-    if (!user || user.deletedAt || user.status !== "ACTIVE") return null;
-    return toPublicUser(user);
+    if (!user || user.deletedAt) return { status: "UNAUTHENTICATED" };
+    if (user.status === "SUSPENDED") return { status: "SUSPENDED", userId: user.id };
+    if (user.status !== "ACTIVE") return { status: "UNAUTHENTICATED" };
+    return { status: "OK", user: toPublicUser(user) };
   } catch {
-    return null;
+    return { status: "UNAUTHENTICATED" };
   }
+}
+
+export async function getSessionUser(): Promise<SessionUser | null> {
+  const res = await getSessionCheck();
+  return res.status === "OK" ? res.user : null;
 }
 
 export { canManage };

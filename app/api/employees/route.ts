@@ -10,11 +10,14 @@ import {
 import {
   auditRepo,
   departmentsRepo,
+  employeePositionsRepo,
+  positionsRepo,
   projectMembersRepo,
   projectsRepo,
   tasksRepo,
   usersRepo,
 } from "@/lib/db/repositories";
+import { syncUserRoleToPosition } from "@/src/modules/positions/service";
 import type { EmployeeView } from "@/lib/org-types";
 import {
   canViewSensitiveEmployeeData,
@@ -141,18 +144,25 @@ export async function POST(req: Request) {
       );
     }
 
+    const allPositions = await positionsRepo.list();
+    const matchedPos = allPositions.find(
+      (p) => p.active && p.title.trim().toLowerCase() === body.position.trim().toLowerCase()
+    );
+    // Enforce rule: employee role follows the assigned organizational position
+    const resolvedRole = matchedPos ? matchedPos.defaultSystemRole : body.systemRole;
+
     const assignableRoles = getAssignableRoles(actor);
-    if (!assignableRoles.includes(body.systemRole)) {
+    if (!assignableRoles.includes(resolvedRole)) {
       return apiError(
-        `Forbidden: your role (${actor.systemRole}) cannot assign role '${body.systemRole}'`,
+        `Forbidden: your role (${actor.systemRole}) cannot assign role '${resolvedRole}'`,
         403
       );
     }
 
     const managedDepts = isGlobalController(actor)
-      ? body.systemRole === "ADMIN" || body.systemRole === "CEO"
+      ? resolvedRole === "ADMIN" || resolvedRole === "CEO"
         ? ["*"]
-        : body.systemRole === "CXO"
+        : resolvedRole === "CXO"
           ? body.managedDepartments.length
             ? body.managedDepartments
             : [deptCode]
@@ -168,10 +178,11 @@ export async function POST(req: Request) {
       email: body.email,
       passwordHash,
       imageUrl: null,
-      systemRole: body.systemRole,
+      systemRole: resolvedRole,
+      positionId: matchedPos?.id ?? null,
       departmentCode: deptCode,
       managedDepartments: managedDepts,
-      position: body.position,
+      position: matchedPos ? matchedPos.title : body.position,
       availability: body.availability,
       phone: body.phone,
       address: body.address,
@@ -181,6 +192,24 @@ export async function POST(req: Request) {
       status,
       emailVerifiedAt: passwordHash ? new Date().toISOString() : null,
     });
+
+    if (matchedPos) {
+      await syncUserRoleToPosition(actor, created.id, matchedPos, { departmentCode: deptCode });
+      await employeePositionsRepo.create({
+        userId: created.id,
+        positionId: matchedPos.id,
+        positionTitle: matchedPos.title,
+        departmentCode: deptCode,
+        branchId: created.branchId ?? null,
+        divisionId: null,
+        teamId: null,
+        isPrimary: true,
+        effectiveFrom: new Date().toISOString(),
+        effectiveTo: null,
+        assignedById: actor.id,
+        changeReason: "Initial employee provisioning",
+      });
+    }
 
     await auditRepo.log({
       action: "EMPLOYEE_PROVISIONED",

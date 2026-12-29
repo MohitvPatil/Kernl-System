@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { apiError, isApiResponse, requireUser } from "@/lib/api";
+import { buildExcelWorkbookXml, buildReportPdfBuffer } from "@/lib/report-export";
 import {
   approvalRequestsRepo,
   attendanceRepo,
@@ -166,14 +167,24 @@ export async function GET(req: Request) {
       benchHeadcount: scopeUsers.filter((u) => !u.teamStatus).length,
     },
     finance: canFinance
-      ? {
-          totalInvoicedInr: invoices.reduce((s, i) => s + i.amount, 0),
-          paidRevenueInr: invoices.filter((i) => i.status === "PAID").reduce((s, i) => s + i.amount, 0),
-          approvedExpenseInr: expenses
+      ? (() => {
+          const totalInvoicedInr = invoices.reduce((s, i) => s + i.amount, 0);
+          const paidRevenueInr = invoices
+            .filter((i) => i.status === "PAID")
+            .reduce((s, i) => s + i.amount, 0);
+          const approvedExpenseInr = expenses
             .filter((e) => e.status === "APPROVED" || e.status === "PAID")
-            .reduce((s, e) => s + e.amount, 0),
-          latestMonthlyPayrollInr: payrollRuns[0]?.totalMonthlyDisbursement ?? 0,
-        }
+            .reduce((s, e) => s + e.amount, 0);
+          const latestMonthlyPayrollInr = payrollRuns[0]?.totalMonthlyDisbursement ?? 0;
+          return {
+            totalInvoicedInr,
+            paidRevenueInr,
+            approvedExpenseInr,
+            latestMonthlyPayrollInr,
+            receivablesInr: Math.max(0, totalInvoicedInr - paidRevenueInr),
+            netOperatingSurplusInr: paidRevenueInr - approvedExpenseInr,
+          };
+        })()
       : null,
     operationsAndIt: {
       openTasks: scopeTasks.filter((t) => t.status !== "COMPLETED").length,
@@ -208,10 +219,34 @@ export async function GET(req: Request) {
     },
   };
 
-  if (format === "csv") {
+  if (format === "csv" || format === "xlsx" || format === "pdf") {
     if (!hasPermission(actor, "reports:export")) {
       return apiError("Forbidden: your role cannot export reports", 403);
     }
+    const dateStamp = new Date().toISOString().slice(0, 10);
+
+    if (format === "xlsx") {
+      const xml = buildExcelWorkbookXml(payload);
+      return new NextResponse(xml, {
+        status: 200,
+        headers: {
+          "Content-Type": "application/vnd.ms-excel; charset=utf-8",
+          "Content-Disposition": `attachment; filename="kernl-ems-report-${dateStamp}.xls"`,
+        },
+      });
+    }
+
+    if (format === "pdf") {
+      const pdfBytes = buildReportPdfBuffer(payload);
+      return new NextResponse(new Uint8Array(pdfBytes), {
+        status: 200,
+        headers: {
+          "Content-Type": "application/pdf",
+          "Content-Disposition": `attachment; filename="kernl-ems-report-${dateStamp}.pdf"`,
+        },
+      });
+    }
+
     const header = "Department Code,Department Name,Headcount,Projects,Annual Budget (INR)";
     const lines = departmentBreakdown.map((d) =>
       [
@@ -227,7 +262,7 @@ export async function GET(req: Request) {
       status: 200,
       headers: {
         "Content-Type": "text/csv; charset=utf-8",
-        "Content-Disposition": `attachment; filename="kernl-ems-report-${new Date().toISOString().slice(0, 10)}.csv"`,
+        "Content-Disposition": `attachment; filename="kernl-ems-report-${dateStamp}.csv"`,
       },
     });
   }

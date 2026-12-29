@@ -127,6 +127,22 @@ export class RolesAndPermissionsService {
       departmentCode: input.scopeDepartmentCode ?? targetUser.departmentCode,
     });
 
+    // CEO cannot be Admin and Admin cannot be CEO (strict mutual exclusion)
+    if (
+      (targetUser.systemRole === "CEO" &&
+        (role.code === "SUPER_ADMIN" || role.mappedSystemRole === "ADMIN")) ||
+      (targetUser.systemRole === "ADMIN" &&
+        (role.code === "EXECUTIVE_CEO" || role.mappedSystemRole === "CEO")) ||
+      (ctx.user.systemRole === "CEO" &&
+        (role.code === "SUPER_ADMIN" || role.mappedSystemRole === "ADMIN"))
+    ) {
+      throw new AppError(
+        "Forbidden: CEO and System Admin privileges are mutually exclusive",
+        403,
+        "CEO_CANNOT_BE_ADMIN"
+      );
+    }
+
     // Prevent privilege escalation above actor's own rank
     const actorMaxRank = Math.max(
       ctx.isGlobalAdminOrCeo ? 100 : 0,

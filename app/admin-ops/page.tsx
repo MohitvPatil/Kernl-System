@@ -19,6 +19,7 @@ import toast from "react-hot-toast";
 import {
   Building,
   CheckCircle2,
+  KeyRound,
   Laptop,
   Plus,
   Ticket,
@@ -67,6 +68,12 @@ export default function AdminOpsPage() {
 
   const [assignAsset, setAssignAsset] = useState<AssetItem | null>(null);
   const [assignUserId, setAssignUserId] = useState("");
+  const [pwResetTarget, setPwResetTarget] = useState<{
+    userId: string;
+    name: string;
+    ticketId: string;
+  } | null>(null);
+  const [pwResetValue, setPwResetValue] = useState("");
 
   const isAdminOps = user ? canManageAdminOps(user) : false;
 
@@ -290,7 +297,24 @@ export default function AdminOpsPage() {
                     </div>
 
                     {isAdminOps && t.status !== "RESOLVED" && t.status !== "CLOSED" && (
-                      <div className="flex gap-2">
+                      <div className="flex flex-wrap gap-2">
+                        {t.category === "IT_ACCESS" &&
+                          t.requester &&
+                          (user?.systemRole === "ADMIN" || user?.systemRole === "CEO") && (
+                            <button
+                              onClick={() => {
+                                setPwResetTarget({
+                                  userId: t.requester!.id,
+                                  name: t.requester!.name,
+                                  ticketId: t.id,
+                                });
+                                setPwResetValue("");
+                              }}
+                              className="inline-flex items-center gap-1 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-bold text-indigo-700 hover:bg-indigo-100 dark:border-indigo-900 dark:bg-indigo-950/50 dark:text-indigo-300"
+                            >
+                              <KeyRound size={12} /> Reset Password
+                            </button>
+                          )}
                         {t.status === "OPEN" && (
                           <button
                             onClick={() => handleTicketStatus(t.id, "IN_PROGRESS")}
@@ -510,6 +534,66 @@ export default function AdminOpsPage() {
                 </div>
                 <button className="w-full rounded-xl bg-gray-900 py-2.5 text-sm font-bold text-white dark:bg-white dark:text-gray-900">
                   Add to Inventory
+                </button>
+              </form>
+            </div>
+          </div>
+        )}
+
+        {/* Admin Password Reset Modal */}
+        {pwResetTarget && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-sm">
+            <div className="w-full max-w-sm rounded-2xl border border-gray-200 bg-white shadow-2xl dark:border-gray-800 dark:bg-gray-950">
+              <div className="flex items-center justify-between border-b border-gray-100 px-6 py-4 dark:border-gray-800">
+                <h2 className="flex items-center gap-2 text-sm font-bold text-gray-900 dark:text-white">
+                  <KeyRound size={15} className="text-indigo-600" />
+                  Reset Password — {pwResetTarget.name}
+                </h2>
+                <button onClick={() => setPwResetTarget(null)} className="text-gray-400">
+                  <X size={16} />
+                </button>
+              </div>
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  try {
+                    const res = await fetch("/api/v1/auth/password-reset", {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({
+                        targetUserId: pwResetTarget.userId,
+                        newPassword: pwResetValue,
+                      }),
+                    });
+                    const out = await res.json();
+                    if (!res.ok) throw new Error(out.error || out.message || "Reset failed");
+                    await handleTicketStatus(pwResetTarget.ticketId, "RESOLVED");
+                    toast.success(`Password reset & ticket resolved for ${pwResetTarget.name}`);
+                    setPwResetTarget(null);
+                    setPwResetValue("");
+                  } catch (err: unknown) {
+                    toast.error(err instanceof Error ? err.message : "Reset failed");
+                  }
+                }}
+                className="space-y-3 px-6 py-5"
+              >
+                <p className="text-xs text-gray-500">
+                  Issue a temporary password (min 8 chars). All active sessions will be revoked and the ticket marked RESOLVED.
+                </p>
+                <input
+                  type="text"
+                  required
+                  minLength={8}
+                  placeholder="Temporary password..."
+                  value={pwResetValue}
+                  onChange={(e) => setPwResetValue(e.target.value)}
+                  className="w-full rounded-xl border border-gray-200 px-3 py-2 text-sm dark:border-gray-800 dark:bg-gray-900 dark:text-white"
+                />
+                <button
+                  type="submit"
+                  className="w-full rounded-xl bg-indigo-600 py-2.5 text-sm font-bold text-white hover:bg-indigo-700"
+                >
+                  Reset Password &amp; Resolve Ticket
                 </button>
               </form>
             </div>

@@ -153,15 +153,10 @@ export const ROLE_PERMISSIONS: Record<SystemRole, Permission[]> = {
     "support:manage",
   ],
   CEO: [
-    "org:manage_all",
     "org:manage_departments",
-    "org:manage_roles",
-    "positions:manage",
-    "branches:manage",
     "employees:view_directory",
     "employees:view_sensitive",
     "employees:create",
-    "employees:edit_role",
     "employees:remove",
     "employees:invite",
     "projects:view",
@@ -182,7 +177,6 @@ export const ROLE_PERMISSIONS: Record<SystemRole, Permission[]> = {
     "reports:export",
     "portal:view",
     "audit:view",
-    "settings:manage",
     "finance:view",
     "hr:manage",
     "operations:manage",
@@ -361,6 +355,14 @@ export type ActorLike = Pick<
   "id" | "systemRole" | "departmentCode" | "managedDepartments"
 > & { position?: string };
 
+export function isSystemAdmin(actor: ActorLike): boolean {
+  return actor.systemRole === "ADMIN";
+}
+
+export function isExecutiveCeo(actor: ActorLike): boolean {
+  return actor.systemRole === "CEO";
+}
+
 export function isGlobalController(actor: ActorLike): boolean {
   return actor.systemRole === "ADMIN" || actor.systemRole === "CEO";
 }
@@ -466,7 +468,9 @@ export function canAccessControlConsole(actor: ActorLike): boolean {
 }
 
 export function getAssignableRoles(actor: ActorLike): SystemRole[] {
-  if (isGlobalController(actor)) return ALL_ROLES;
+  // CEO cannot be Admin and cannot assign Admin role
+  if (actor.systemRole === "ADMIN") return ALL_ROLES.filter((r) => r !== "CEO");
+  if (actor.systemRole === "CEO") return ALL_ROLES.filter((r) => r !== "ADMIN");
   if (actor.systemRole === "CXO") {
     return ["DIRECTOR", "SENIOR_MANAGER", "MANAGER", "TEAM_LEAD", "SENIOR", "MID", "JUNIOR", "INTERN"];
   }

@@ -5,9 +5,13 @@ import {
   adminTicketsRepo,
   auditRepo,
   departmentsRepo,
+  employeePositionsRepo,
+  positionsRepo,
+  refreshTokensRepo,
   removeEmployeeFromProjectTeam,
   usersRepo,
 } from "@/lib/db/repositories";
+import { syncUserRoleToPosition } from "@/src/modules/positions/service";
 import {
   canManageEmployee,
   controlsDepartment,
@@ -37,11 +41,31 @@ export async function PATCH(req: Request, ctx: Ctx) {
 
     const body = employeeUpdateSchema.parse(await req.json());
 
-    if (body.systemRole && body.systemRole !== target.systemRole) {
+    let matchedPos = null;
+    if (body.position !== undefined) {
+      const allPositions = await positionsRepo.list();
+      matchedPos =
+        allPositions.find(
+          (p) => p.active && p.title.trim().toLowerCase() === body.position!.trim().toLowerCase()
+        ) ?? null;
+    }
+
+    const resolvedRole = matchedPos
+      ? matchedPos.defaultSystemRole
+      : (body.systemRole ?? target.systemRole);
+
+    if (
+      (target.systemRole === "CEO" && resolvedRole === "ADMIN") ||
+      (target.systemRole === "ADMIN" && resolvedRole === "CEO")
+    ) {
+      return apiError("Forbidden: CEO and System Admin are mutually exclusive roles", 403);
+    }
+
+    if (resolvedRole !== target.systemRole) {
       const assignable = getAssignableRoles(actor);
-      if (!assignable.includes(body.systemRole)) {
+      if (!assignable.includes(resolvedRole)) {
         return apiError(
-          `Forbidden: your role (${actor.systemRole}) cannot assign role '${body.systemRole}'`,
+          `Forbidden: your role (${actor.systemRole}) cannot assign role '${resolvedRole}'`,
           403
         );
       }
@@ -78,7 +102,7 @@ export async function PATCH(req: Request, ctx: Ctx) {
       }
     }
 
-    const nextRole = body.systemRole ?? target.systemRole;
+    const nextRole = resolvedRole;
     const nextManaged =
       body.managedDepartments !== undefined
         ? body.managedDepartments
@@ -91,12 +115,13 @@ export async function PATCH(req: Request, ctx: Ctx) {
             : [];
 
     const updated = await usersRepo.update(target.id, {
-      ...(body.systemRole !== undefined ? { systemRole: body.systemRole } : {}),
+      ...(matchedPos || body.systemRole !== undefined ? { systemRole: resolvedRole } : {}),
       ...(body.departmentCode !== undefined
         ? { departmentCode: body.departmentCode.toUpperCase() }
         : {}),
       managedDepartments: nextManaged,
-      ...(body.position !== undefined ? { position: body.position } : {}),
+      ...(body.position !== undefined ? { position: matchedPos ? matchedPos.title : body.position } : {}),
+      ...(matchedPos ? { positionId: matchedPos.id } : {}),
       ...(body.availability !== undefined ? { availability: body.availability } : {}),
       ...(body.phone !== undefined ? { phone: body.phone } : {}),
       ...(body.address !== undefined ? { address: body.address } : {}),
@@ -107,8 +132,42 @@ export async function PATCH(req: Request, ctx: Ctx) {
 
     if (!updated) return apiError("Employee not found", 404);
 
+    if (matchedPos) {
+      await syncUserRoleToPosition(actor, updated.id, matchedPos, {
+        departmentCode: body.departmentCode?.toUpperCase() ?? updated.departmentCode,
+      });
+      const now = new Date().toISOString();
+      const history = await employeePositionsRepo.list();
+      for (const ep of history) {
+        if (ep.userId === updated.id && ep.isPrimary && ep.effectiveTo === null) {
+          await employeePositionsRepo.update(ep.id, { effectiveTo: now });
+        }
+      }
+      await employeePositionsRepo.create({
+        userId: updated.id,
+        positionId: matchedPos.id,
+        positionTitle: matchedPos.title,
+        departmentCode: updated.departmentCode,
+        branchId: updated.branchId ?? null,
+        divisionId: null,
+        teamId: null,
+        isPrimary: true,
+        effectiveFrom: now,
+        effectiveTo: null,
+        assignedById: actor.id,
+        changeReason: "Position updated via employee management",
+      });
+    }
+
+    if (body.status === "SUSPENDED" || body.status === "OFFBOARDED") {
+      await refreshTokensRepo.revokeAllForUser(target.id);
+    }
+
     await auditRepo.log({
-      action: "EMPLOYEE_ACCESS_UPDATED",
+      action:
+        body.status === "SUSPENDED" && target.status !== "SUSPENDED"
+          ? "EMPLOYEE_SUSPENDED"
+          : "EMPLOYEE_ACCESS_UPDATED",
       entity: "USER",
       entityId: updated.id,
       departmentCode: updated.departmentCode,

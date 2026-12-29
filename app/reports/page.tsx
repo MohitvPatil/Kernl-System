@@ -46,6 +46,8 @@ interface EmsReportPayload {
     paidRevenueInr: number;
     approvedExpenseInr: number;
     latestMonthlyPayrollInr: number;
+    receivablesInr?: number;
+    netOperatingSurplusInr?: number;
   } | null;
   operationsAndIt: {
     openTasks: number;
@@ -119,18 +121,32 @@ export default function ReportsPage() {
             {report && (
               <div className="flex flex-wrap gap-2 print:hidden">
                 {canExport && (
-                  <a
-                    href="/api/reports?format=csv"
-                    className="inline-flex items-center gap-2 rounded-lg border border-gray-200 bg-white px-3.5 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-50 dark:border-gray-800 dark:bg-gray-900 dark:text-gray-200"
-                  >
-                    <Download size={14} /> Export CSV
-                  </a>
+                  <>
+                    <a
+                      href="/api/reports?format=csv"
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-50 dark:border-gray-800 dark:bg-gray-900 dark:text-gray-200"
+                    >
+                      <Download size={14} /> CSV
+                    </a>
+                    <a
+                      href="/api/reports?format=xlsx"
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50/50 px-3 py-2 text-xs font-semibold text-emerald-700 hover:bg-emerald-100 dark:border-emerald-900/50 dark:bg-emerald-950/30 dark:text-emerald-300"
+                    >
+                      <Download size={14} /> Excel (.xls)
+                    </a>
+                    <a
+                      href="/api/reports?format=pdf"
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50/50 px-3 py-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 dark:border-indigo-900/50 dark:bg-indigo-950/30 dark:text-indigo-300"
+                    >
+                      <Download size={14} /> PDF File
+                    </a>
+                  </>
                 )}
                 <button
                   onClick={() => window.print()}
                   className="inline-flex items-center gap-2 rounded-lg bg-gray-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-gray-800 dark:bg-white dark:text-gray-900"
                 >
-                  <Printer size={14} /> Print / PDF
+                  <Printer size={14} /> Print
                 </button>
               </div>
             )}
@@ -241,8 +257,10 @@ export default function ReportsPage() {
                     <ul className="mt-3 space-y-1.5 text-xs text-gray-600 dark:text-gray-300">
                       <li>Total Invoiced: <strong>₹{report.finance.totalInvoicedInr.toLocaleString("en-IN")}</strong></li>
                       <li>Collected Revenue: <strong>₹{report.finance.paidRevenueInr.toLocaleString("en-IN")}</strong></li>
+                      <li>Receivables Pending: <strong>₹{(report.finance.receivablesInr ?? 0).toLocaleString("en-IN")}</strong></li>
                       <li>Approved Expenses: <strong>₹{report.finance.approvedExpenseInr.toLocaleString("en-IN")}</strong></li>
                       <li>Monthly Payroll Run: <strong>₹{report.finance.latestMonthlyPayrollInr.toLocaleString("en-IN")}</strong></li>
+                      <li>Net Operating Surplus: <strong className="text-emerald-600">₹{(report.finance.netOperatingSurplusInr ?? 0).toLocaleString("en-IN")}</strong></li>
                     </ul>
                   </div>
                 )}

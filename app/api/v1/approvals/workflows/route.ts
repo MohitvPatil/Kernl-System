@@ -25,6 +25,7 @@ const wfCreateSchema = z.object({
         approverDepartment: z.string().min(2).max(40),
         minRole: z.enum(SYSTEM_ROLE_VALUES),
         monetaryThresholdInr: z.number().nullable().optional(),
+        parallelGroup: z.string().nullable().optional(),
       })
     )
     .min(1),

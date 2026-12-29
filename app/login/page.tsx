@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import LoginForm from "@/components/forms/LoginForm";
+import ContactAdminModal from "@/components/forms/ContactAdminModal";
 import { ShieldAlert } from "lucide-react";
 
 export default function LoginPage() {
@@ -23,15 +24,18 @@ export default function LoginPage() {
           <LoginForm />
         </Suspense>
 
-        <div className="mt-4 flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50/70 px-3.5 py-3 text-xs text-amber-900 dark:border-amber-900/40 dark:bg-amber-950/30 dark:text-amber-200">
-          <ShieldAlert size={15} className="mt-0.5 shrink-0 text-amber-600 dark:text-amber-400" />
-          <div>
-            <p className="font-semibold">Don&apos;t have login credentials?</p>
-            <p className="mt-0.5 text-[11px] leading-relaxed text-amber-800/90 dark:text-amber-200/80">
-              Ask your <strong>System Admin</strong> to provision your Employee ID, department email,
-              and password.
-            </p>
+        <div className="mt-4 flex items-start justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50/70 px-3.5 py-3 text-xs text-amber-900 dark:border-amber-900/40 dark:bg-amber-950/30 dark:text-amber-200">
+          <div className="flex items-start gap-2.5">
+            <ShieldAlert size={15} className="mt-0.5 shrink-0 text-amber-600 dark:text-amber-400" />
+            <div>
+              <p className="font-semibold">Having trouble or don&apos;t have credentials?</p>
+              <p className="mt-0.5 text-[11px] leading-relaxed text-amber-800/90 dark:text-amber-200/80">
+                Send an in-built request directly to your <strong>System Admin</strong> to provision
+                or reset your login.
+              </p>
+            </div>
           </div>
+          <ContactAdminModal buttonLabel="Contact Admin" />
         </div>
 
         <p className="mt-4 text-center text-xs text-gray-500 dark:text-gray-400">

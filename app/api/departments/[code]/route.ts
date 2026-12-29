@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { apiError, handleApiError, isApiResponse, requirePermission } from "@/lib/api";
-import { auditRepo, departmentsRepo } from "@/lib/db/repositories";
+import { auditRepo, departmentsRepo, usersRepo } from "@/lib/db/repositories";
 import { departmentUpdateSchema } from "@/lib/validations";
 
 type Ctx = { params: Promise<{ code: string }> };
@@ -11,8 +11,22 @@ export async function PATCH(req: Request, ctx: Ctx) {
     if (isApiResponse(actor)) return actor;
 
     const { code } = await ctx.params;
+    const upperCode = code.toUpperCase();
     const body = departmentUpdateSchema.parse(await req.json());
-    const updated = await departmentsRepo.update(code, body);
+
+    if (body.active === false) {
+      const activeUsers = (await usersRepo.listActive()).filter(
+        (u) => u.departmentCode === upperCode
+      );
+      if (activeUsers.length > 0) {
+        return apiError(
+          `Cannot deactivate ${upperCode}: ${activeUsers.length} active employee(s) remain assigned. Transfer staff first.`,
+          409
+        );
+      }
+    }
+
+    const updated = await departmentsRepo.update(upperCode, body);
     if (!updated) return apiError("Department not found", 404);
 
     await auditRepo.log({

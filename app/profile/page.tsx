@@ -14,6 +14,8 @@ import {
   Upload,
   ExternalLink,
   Briefcase,
+  KeyRound,
+  ShieldCheck,
 } from "lucide-react";
 
 interface ProfileTask {
@@ -51,12 +53,86 @@ export default function ProfilePage() {
   const [profile, setProfile] = useState<ProfileData | null>(null);
   const [uploading, setUploading] = useState(false);
 
+  // TOTP MFA state
+  const [mfaStatus, setMfaStatus] = useState<{
+    mfaEnabled: boolean;
+    pendingSetup: boolean;
+    otpauthUri: string | null;
+    secretMasked: string | null;
+  } | null>(null);
+  const [setupSecret, setSetupSecret] = useState<string | null>(null);
+  const [mfaCodeInput, setMfaCodeInput] = useState("");
+  const [disablePwInput, setDisablePwInput] = useState("");
+
+  // Self password reset state
+  const [pwForm, setPwForm] = useState({ currentPassword: "", newPassword: "" });
+
   const loadProfile = useCallback(async () => {
-    const res = await fetch("/api/profile");
+    const [res, mRes] = await Promise.all([
+      fetch("/api/profile"),
+      fetch("/api/v1/auth/mfa"),
+    ]);
     if (res.ok) {
       setProfile(await res.json());
     }
+    if (mRes.ok) {
+      setMfaStatus(await mRes.json());
+    }
   }, []);
+
+  const handleBeginMfa = async () => {
+    const res = await fetch("/api/v1/auth/mfa", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "BEGIN_SETUP" }),
+    });
+    const out = await res.json();
+    if (!res.ok) return toast.error(out.error || "Could not start MFA setup");
+    setSetupSecret(out.secret);
+    await loadProfile();
+  };
+
+  const handleVerifyEnableMfa = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const res = await fetch("/api/v1/auth/mfa", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "VERIFY_ENABLE", code: mfaCodeInput }),
+    });
+    const out = await res.json();
+    if (!res.ok) return toast.error(out.error || "Verification failed");
+    toast.success("Two-factor authentication enabled");
+    setSetupSecret(null);
+    setMfaCodeInput("");
+    await loadProfile();
+  };
+
+  const handleDisableMfa = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const res = await fetch("/api/v1/auth/mfa", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "DISABLE", currentPassword: disablePwInput }),
+    });
+    const out = await res.json();
+    if (!res.ok) return toast.error(out.error || "Could not disable MFA");
+    toast.success("MFA disabled");
+    setDisablePwInput("");
+    await loadProfile();
+  };
+
+  const handleSelfPasswordChange = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const res = await fetch("/api/v1/auth/password-reset", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(pwForm),
+    });
+    const out = await res.json();
+    if (!res.ok) return toast.error(out.error || "Password update failed");
+    toast.success("Password updated successfully");
+    setPwForm({ currentPassword: "", newPassword: "" });
+  };
 
   useEffect(() => {
     loadProfile();
@@ -319,6 +395,130 @@ export default function ProfilePage() {
                       ))}
                     </div>
                   )}
+                </div>
+              </div>
+
+              {/* Security & Authentication Settings (TOTP MFA & Password Reset) */}
+              <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+                <div className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm dark:border-gray-800 dark:bg-gray-900">
+                  <div className="mb-3 flex items-center justify-between">
+                    <h2 className="flex items-center gap-2 text-base font-bold text-gray-900 dark:text-white">
+                      <ShieldCheck size={16} className="text-indigo-600" />
+                      Multi-Factor Authentication (TOTP)
+                    </h2>
+                    <span
+                      className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
+                        mfaStatus?.mfaEnabled
+                          ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-400"
+                          : "bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400"
+                      }`}
+                    >
+                      {mfaStatus?.mfaEnabled ? "ENABLED" : "DISABLED"}
+                    </span>
+                  </div>
+
+                  {!mfaStatus?.mfaEnabled ? (
+                    <div className="space-y-3 text-xs">
+                      <p className="text-gray-500 dark:text-gray-400">
+                        Protect your account with RFC-6238 6-digit authenticator codes (Google Authenticator / Authy / 1Password).
+                      </p>
+                      {setupSecret ? (
+                        <form onSubmit={handleVerifyEnableMfa} className="space-y-2.5 rounded-xl border border-indigo-200 bg-indigo-50/40 p-3 dark:border-indigo-900/50 dark:bg-indigo-950/20">
+                          <p className="font-semibold text-gray-900 dark:text-white">
+                            Setup Key (Base32):
+                          </p>
+                          <p className="select-all break-all rounded bg-white px-2.5 py-1.5 font-mono text-[11px] font-bold text-indigo-700 dark:bg-gray-950 dark:text-indigo-300">
+                            {setupSecret}
+                          </p>
+                          {mfaStatus?.otpauthUri && (
+                            <p className="break-all text-[10px] text-gray-500">
+                              URI: {mfaStatus.otpauthUri}
+                            </p>
+                          )}
+                          <div className="flex gap-2">
+                            <input
+                              type="text"
+                              inputMode="numeric"
+                              maxLength={6}
+                              required
+                              placeholder="Enter 6-digit code"
+                              value={mfaCodeInput}
+                              onChange={(e) => setMfaCodeInput(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                              className="flex-1 rounded-lg border border-gray-200 bg-white px-3 py-1.5 font-mono dark:border-gray-700 dark:bg-gray-950"
+                            />
+                            <button
+                              type="submit"
+                              className="rounded-lg bg-indigo-600 px-3 py-1.5 font-bold text-white hover:bg-indigo-700"
+                            >
+                              Verify &amp; Enable
+                            </button>
+                          </div>
+                        </form>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={handleBeginMfa}
+                          className="rounded-xl bg-gray-900 px-4 py-2 text-xs font-bold text-white hover:bg-gray-800 dark:bg-white dark:text-gray-900"
+                        >
+                          Configure Authenticator App
+                        </button>
+                      )}
+                    </div>
+                  ) : (
+                    <form onSubmit={handleDisableMfa} className="space-y-2.5 text-xs">
+                      <p className="text-gray-500 dark:text-gray-400">
+                        Active secret: <span className="font-mono">{mfaStatus.secretMasked}</span>. Enter current password to disable MFA.
+                      </p>
+                      <div className="flex gap-2">
+                        <input
+                          type="password"
+                          required
+                          placeholder="Current password"
+                          value={disablePwInput}
+                          onChange={(e) => setDisablePwInput(e.target.value)}
+                          className="flex-1 rounded-lg border border-gray-200 px-3 py-2 dark:border-gray-700 dark:bg-gray-950"
+                        />
+                        <button
+                          type="submit"
+                          className="rounded-lg border border-rose-200 px-3 py-2 font-bold text-rose-600 hover:bg-rose-50 dark:border-rose-900/50 dark:hover:bg-rose-950/30"
+                        >
+                          Disable MFA
+                        </button>
+                      </div>
+                    </form>
+                  )}
+                </div>
+
+                <div className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm dark:border-gray-800 dark:bg-gray-900">
+                  <h2 className="mb-3 flex items-center gap-2 text-base font-bold text-gray-900 dark:text-white">
+                    <KeyRound size={16} className="text-emerald-600" />
+                    Change Account Password
+                  </h2>
+                  <form onSubmit={handleSelfPasswordChange} className="space-y-2.5 text-xs">
+                    <input
+                      type="password"
+                      required
+                      placeholder="Current password"
+                      value={pwForm.currentPassword}
+                      onChange={(e) => setPwForm({ ...pwForm, currentPassword: e.target.value })}
+                      className="w-full rounded-xl border border-gray-200 px-3 py-2 dark:border-gray-700 dark:bg-gray-950"
+                    />
+                    <input
+                      type="password"
+                      required
+                      minLength={8}
+                      placeholder="New password (min 8 chars)"
+                      value={pwForm.newPassword}
+                      onChange={(e) => setPwForm({ ...pwForm, newPassword: e.target.value })}
+                      className="w-full rounded-xl border border-gray-200 px-3 py-2 dark:border-gray-700 dark:bg-gray-950"
+                    />
+                    <button
+                      type="submit"
+                      className="w-full rounded-xl bg-gray-900 py-2 font-bold text-white hover:bg-gray-800 dark:bg-white dark:text-gray-900"
+                    >
+                      Update Password
+                    </button>
+                  </form>
                 </div>
               </div>
             </div>

@@ -98,7 +98,7 @@ export default function UserDropdown() {
               className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-gray-900"
             >
               <Settings size={15} />
-              Settings
+              {user?.systemRole === "ADMIN" ? "System Settings" : "Account Settings"}
             </Link>
             <button
               onClick={handleLogout}

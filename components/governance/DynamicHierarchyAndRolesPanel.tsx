@@ -58,6 +58,17 @@ export default function DynamicHierarchyAndRolesPanel() {
     managerId: "",
   });
 
+  const [overrideForm, setOverrideForm] = useState({
+    permissionKey: "finance:expense_claims:view",
+    effect: "ALLOW" as "ALLOW" | "DENY",
+    reason: "Temporary project requirement",
+  });
+
+  const [userAccess, setUserAccess] = useState<{
+    userRoles: Array<{ id: string; active: boolean; isTemporary: boolean; expiresAt: string | null; role: { code: string; name: string } | null }>;
+    userPermissions: Array<{ id: string; effect: "ALLOW" | "DENY"; reason: string; permission: { key: string } | null }>;
+  } | null>(null);
+
   const loadAll = useCallback(async () => {
     setLoading(true);
     try {
@@ -90,9 +101,21 @@ export default function DynamicHierarchyAndRolesPanel() {
     }
   }, [assignRoleForm.roleId]);
 
+  const loadUserAccess = useCallback(async (userId: string) => {
+    if (!userId) return;
+    const res = await fetch(`/api/v1/roles?userId=${encodeURIComponent(userId)}`);
+    if (res.ok) setUserAccess(await res.json());
+  }, []);
+
   useEffect(() => {
     void loadAll();
   }, [loadAll]);
+
+  useEffect(() => {
+    if (assignRoleForm.userId) {
+      void loadUserAccess(assignRoleForm.userId);
+    }
+  }, [assignRoleForm.userId, loadUserAccess]);
 
   const createDivision = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -146,7 +169,39 @@ export default function DynamicHierarchyAndRolesPanel() {
     const out = await res.json();
     if (!res.ok) return toast.error(out.error || "Failed to assign role");
     toast.success("Role assigned cleanly");
-    await loadAll();
+    await Promise.all([loadAll(), loadUserAccess(assignRoleForm.userId)]);
+  };
+
+  const revokeUserRole = async (assignmentId: string) => {
+    const res = await fetch("/api/v1/roles", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "REVOKE_ROLE", assignmentId, reason: "Revoked via Governance Console" }),
+    });
+    const out = await res.json();
+    if (!res.ok) return toast.error(out.error || "Failed to revoke role");
+    toast.success("Role grant revoked");
+    await Promise.all([loadAll(), loadUserAccess(assignRoleForm.userId)]);
+  };
+
+  const applyPermissionOverride = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!assignRoleForm.userId) return;
+    const res = await fetch("/api/v1/roles", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "OVERRIDE_PERMISSION",
+        userId: assignRoleForm.userId,
+        permissionKey: overrideForm.permissionKey,
+        effect: overrideForm.effect,
+        reason: overrideForm.reason,
+      }),
+    });
+    const out = await res.json();
+    if (!res.ok) return toast.error(out.error || "Override failed");
+    toast.success(`Permission override (${overrideForm.effect}) saved`);
+    await loadUserAccess(assignRoleForm.userId);
   };
 
   const transferEmployee = async (e: React.FormEvent) => {
@@ -203,6 +258,54 @@ export default function DynamicHierarchyAndRolesPanel() {
             <input type="date" value={assignRoleForm.expiresAt} onChange={(e) => setAssignRoleForm({ ...assignRoleForm, expiresAt: e.target.value })} className="w-full rounded-lg border border-gray-200 px-2.5 py-2 dark:border-gray-700 dark:bg-gray-950" title="Optional expiration date for temporary roles" />
             <button type="submit" className="w-full rounded-lg bg-indigo-600 py-2 font-semibold text-white">Grant Role</button>
           </form>
+
+          {userAccess && (
+            <div className="mt-3 space-y-2 border-t border-gray-100 pt-3 text-[11px] dark:border-gray-800">
+              <p className="font-bold text-gray-700 dark:text-gray-300">Active Role Grants (Revoke)</p>
+              <div className="max-h-24 space-y-1 overflow-y-auto">
+                {userAccess.userRoles.filter((ur) => ur.active).map((ur) => (
+                  <div key={ur.id} className="flex items-center justify-between rounded bg-gray-50 px-2 py-1 dark:bg-gray-950">
+                    <span className="truncate font-semibold text-gray-800 dark:text-gray-200">
+                      {ur.role?.name || ur.role?.code} {ur.isTemporary ? "(Temp)" : ""}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => revokeUserRole(ur.id)}
+                      className="text-[10px] font-bold text-rose-600 hover:underline"
+                    >
+                      Revoke
+                    </button>
+                  </div>
+                ))}
+              </div>
+
+              <form onSubmit={applyPermissionOverride} className="space-y-1.5 border-t border-gray-100 pt-2 dark:border-gray-800">
+                <p className="font-bold text-gray-700 dark:text-gray-300">Direct Permission Override</p>
+                <div className="flex gap-1.5">
+                  <select
+                    value={overrideForm.permissionKey}
+                    onChange={(e) => setOverrideForm({ ...overrideForm, permissionKey: e.target.value })}
+                    className="min-w-0 flex-1 rounded border border-gray-200 px-2 py-1 font-mono text-[10px] dark:border-gray-700 dark:bg-gray-950"
+                  >
+                    {catalog?.permissions.map((p) => (
+                      <option key={p.id} value={p.key}>{p.key}</option>
+                    ))}
+                  </select>
+                  <select
+                    value={overrideForm.effect}
+                    onChange={(e) => setOverrideForm({ ...overrideForm, effect: e.target.value as "ALLOW" | "DENY" })}
+                    className="rounded border border-gray-200 px-2 py-1 font-bold dark:border-gray-700 dark:bg-gray-950"
+                  >
+                    <option value="ALLOW">ALLOW</option>
+                    <option value="DENY">DENY</option>
+                  </select>
+                </div>
+                <button type="submit" className="w-full rounded bg-gray-900 py-1 font-semibold text-white dark:bg-white dark:text-gray-900">
+                  Apply Override ({userAccess.userPermissions.length} existing)
+                </button>
+              </form>
+            </div>
+          )}
         </div>
 
         <div className="rounded-2xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-gray-900">

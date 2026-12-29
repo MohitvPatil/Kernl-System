@@ -1,6 +1,6 @@
 import api from "@/lib/axios";
 
-export const login = async (data: { email: string; password: string }) => {
+export const login = async (data: { email: string; password: string; mfaCode?: string }) => {
   const response = await api.post("/api/auth/login", data);
   return response.data;
 };

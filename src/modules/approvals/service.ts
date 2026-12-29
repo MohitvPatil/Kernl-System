@@ -31,6 +31,7 @@ export class ApprovalWorkflowConfigService {
         approverDepartment: string;
         minRole: SystemRole;
         monetaryThresholdInr?: number | null;
+        parallelGroup?: string | null;
       }>;
     }
   ) {

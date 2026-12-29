@@ -79,19 +79,37 @@ export async function PATCH(
     }
 
     const wf = workflows.find((w) => w.id === request.workflowId);
-    const currentStep = wf?.steps.find((s) => s.stepOrder === request.currentStepOrder);
-    if (!wf || !currentStep) {
+    const currentStageSteps =
+      wf?.steps.filter((s) => s.stepOrder === request.currentStepOrder) ?? [];
+    if (!wf || currentStageSteps.length === 0) {
       return apiError("Invalid workflow step configuration", 400);
     }
 
-    if (
-      !canApproveWorkflowRequest(
-        actor,
-        request,
-        currentStep.approverDepartment,
-        currentStep.minRole
-      )
-    ) {
+    // Track approvals recorded in the active review round (since last RETURNED/SUBMITTED)
+    const lastResetIdx = [...request.history]
+      .reverse()
+      .findIndex((h) => h.decision === "RETURNED" || h.decision === "SUBMITTED");
+    const activeRoundHistory =
+      lastResetIdx >= 0
+        ? request.history.slice(request.history.length - lastResetIdx)
+        : request.history;
+    const approvedNamesInStage = new Set(
+      activeRoundHistory
+        .filter((h) => h.stepOrder === request.currentStepOrder && h.decision === "APPROVED")
+        .map((h) => h.stepName)
+    );
+
+    const pendingAuthorizedStep = currentStageSteps.find(
+      (s) =>
+        !approvedNamesInStage.has(s.stepName) &&
+        canApproveWorkflowRequest(actor, request, s.approverDepartment, s.minRole)
+    );
+    const fallbackAuthorizedStep = currentStageSteps.find((s) =>
+      canApproveWorkflowRequest(actor, request, s.approverDepartment, s.minRole)
+    );
+    const currentStep = pendingAuthorizedStep ?? fallbackAuthorizedStep;
+
+    if (!currentStep) {
       return apiError(
         "Forbidden: your role, department, or monetary limit does not authorize this approval step",
         403
@@ -104,13 +122,25 @@ export async function PATCH(
     let finalDecisionAt = request.finalDecisionAt;
 
     if (body.action === "APPROVE") {
-      const nextStep = wf.steps.find((s) => s.stepOrder === request.currentStepOrder + 1);
-      if (nextStep) {
-        nextStepOrder = nextStep.stepOrder;
+      approvedNamesInStage.add(currentStep.stepName);
+      const allStageStepsDone = currentStageSteps.every((s) =>
+        approvedNamesInStage.has(s.stepName)
+      );
+      if (!allStageStepsDone) {
+        nextStepOrder = request.currentStepOrder;
         nextStatus = "UNDER_REVIEW";
       } else {
-        nextStatus = "APPROVED";
-        finalDecisionAt = now;
+        const nextOrders = wf.steps
+          .map((s) => s.stepOrder)
+          .filter((o) => o > request.currentStepOrder)
+          .sort((a, b) => a - b);
+        if (nextOrders.length > 0) {
+          nextStepOrder = nextOrders[0];
+          nextStatus = "UNDER_REVIEW";
+        } else {
+          nextStatus = "APPROVED";
+          finalDecisionAt = now;
+        }
       }
     } else if (body.action === "REJECT") {
       nextStatus = "REJECTED";

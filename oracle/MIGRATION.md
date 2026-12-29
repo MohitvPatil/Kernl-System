@@ -1,21 +1,23 @@
 # Migrating `/data` JSON Database to Oracle Free Tier
 
-Kernl System currently persists all tables in the `/data/*.json` folder through a clean repository layer (`lib/db/repositories.ts`). Every table and column matches `oracle/schema.sql` 1:1 so migrating to **Oracle Autonomous Database (Always Free)** or **Oracle Database 23ai Free** requires no business-logic rewrite.
+> **Status: Pending** — The system currently uses the 70 normalized JSON tables under `/data/<domain>/*.json` as its active database (`DB_DRIVER="json"`).
 
-## 1. Current `/data` Tables -> Oracle Tables Mapping
+Kernl System persists all domain tables through repository DAOs in [`lib/db/repositories/`](../lib/db/repositories) aligned 1:1 with `oracle/schema.sql` so migrating to **Oracle Autonomous Database (Always Free)** or **Oracle Database 23ai Free** requires no business-logic rewrite.
 
-| `/data` JSON File | Oracle Table | Primary Key |
+## 1. Key `/data` Tables -> Oracle Tables Mapping (70 Tables Across 13 Domains)
+
+| `/data` Domain Folder | Oracle Tables | Details |
 |---|---|---|
-| `data/departments.json` | `DEPARTMENTS` | `CODE` |
-| `data/users.json` | `USERS` | `ID` |
-| `data/projects.json` | `PROJECTS` | `ID` |
-| `data/project_members.json` | `PROJECT_MEMBERS` | `ID` |
-| `data/tasks.json` | `TASKS` | `ID` |
-| `data/comments.json` | `TASK_COMMENTS` | `ID` |
-| `data/invites.json` | `PROJECT_INVITES` | `ID` |
-| `data/refresh_tokens.json` | `REFRESH_TOKENS` | `ID` |
-| `data/audit_logs.json` | `AUDIT_LOGS` | `ID` |
-| `data/settings.json` | `ORG_SETTINGS` | `ID` |
+| `data/core/` | `DEPARTMENTS`, `BRANCHES`, `DIVISIONS`, `POSITIONS`, `ROLES`, `PERMISSIONS`, `ROLE_PERMISSIONS`, `USER_ROLES`, `USER_PERMISSIONS`, `EMPLOYEE_POSITIONS`, `REPORTING_RELATIONSHIPS`, `HOLIDAYS`, `TEAMS`, `USERS`, `USER_MANAGED_DEPARTMENTS`, `PROJECT_INVITES`, `ORG_SETTINGS` | 17 core org & RBAC tables |
+| `data/it/` | `PROJECTS`, `PROJECT_MEMBERS`, `TASKS`, `TASK_COMMENTS`, `IT_INCIDENTS`, `SOFTWARE_LICENSES` | 6 IT & project delivery tables |
+| `data/hr/` | `STAFFING_REQUESTS`, `HR_LEAVES`, `EMPLOYEE_TEAM_HISTORY`, `ATTENDANCE`, `JOBS`, `CANDIDATES`, `APPRAISALS`, `GRIEVANCES`, `POLICIES` | 9 HR & talent tables |
+| `data/finance/` | `DEPARTMENT_BUDGETS`, `FINANCE_INVOICES`, `FINANCE_EXPENSES`, `SALARY_INCREMENTS`, `PAYROLL_RUNS`, `PAYROLL_ENTRIES` | 6 finance & payroll tables |
+| `data/law/` | `LEGAL_CONTRACTS`, `COMPLIANCE_ITEMS` | 2 legal & compliance tables |
+| `data/admin/` | `ADMIN_ASSETS`, `ADMIN_TICKETS`, `ANNOUNCEMENTS`, `MEETING_ROOMS`, `ROOM_BOOKINGS`, `VISITORS`, `TRAVEL_REQUESTS` | 7 admin & facilities tables |
+| `data/operations/`, `sales/`, `procurement/`, `qa/`, `security/`, `support/` | `SPRINTS`, `TIMESHEETS`, `CLIENTS`, `LEADS`, `PROPOSALS`, `VENDORS`, `PURCHASE_ORDERS`, `TEST_CASES`, `DEFECTS`, `SECURITY_INCIDENTS`, `VULNERABILITIES`, `ACCESS_REVIEWS`, `SUPPORT_TICKETS` | 13 operational department tables |
+| `data/system/` | `APPROVAL_WORKFLOWS`, `APPROVAL_REQUESTS`, `DASHBOARD_LAYOUTS`, `USER_DASHBOARD_PREFS`, `ROLE_ASSIGNMENTS`, `LOGIN_HISTORY`, `NOTIFICATIONS`, `AUDIT_LOGS`, `REFRESH_TOKENS`, `CHAT_MESSAGES` | 10 workflow, audit & auth tables |
+
+*(See [`../architecture.md`](../architecture.md) for the complete ERD and column schema across all 70 tables.)*
 
 ## 2. Step-by-Step Oracle Free Tier Cutover
 

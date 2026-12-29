@@ -20,8 +20,11 @@ import {
 } from "@/lib/rbac";
 import toast from "react-hot-toast";
 import {
+  Ban,
   Building2,
   Check,
+  CheckCircle2,
+  KeyRound,
   Lock,
   Pencil,
   Plus,
@@ -41,6 +44,7 @@ interface DepartmentSummary {
   cxoTitle: string;
   headUserId: string | null;
   costCenter: string;
+  active?: boolean;
   employeeCount: number;
   projectCount: number;
   canManage: boolean;
@@ -107,6 +111,10 @@ export default function AccessControlPage() {
     cxoTitle: "",
     costCenter: "",
   });
+
+  // Password Reset Modal State
+  const [resetTarget, setResetTarget] = useState<EmployeeView | null>(null);
+  const [resetPasswordInput, setResetPasswordInput] = useState("");
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -252,6 +260,53 @@ export default function AccessControlPage() {
     }
   };
 
+  const handleToggleSuspend = async (emp: EmployeeView) => {
+    const nextStatus = emp.status === "SUSPENDED" ? "ACTIVE" : "SUSPENDED";
+    const actionLabel = nextStatus === "SUSPENDED" ? "Suspend" : "Reactivate";
+    if (!window.confirm(`${actionLabel} web portal access for ${emp.name} (${emp.employeeId})?`)) {
+      return;
+    }
+    try {
+      const res = await fetch(`/api/employees/${emp.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: nextStatus }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.message || `Failed to ${actionLabel.toLowerCase()} employee`);
+      toast.success(
+        nextStatus === "SUSPENDED"
+          ? `${emp.name} suspended — active sessions revoked`
+          : `${emp.name} reactivated`
+      );
+      await loadData();
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Status update failed");
+    }
+  };
+
+  const handleAdminResetPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!resetTarget) return;
+    try {
+      const res = await fetch("/api/v1/auth/password-reset", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          targetUserId: resetTarget.id,
+          newPassword: resetPasswordInput,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || data.message || "Failed to reset password");
+      toast.success(`Password updated & sessions revoked for ${resetTarget.name}`);
+      setResetTarget(null);
+      setResetPasswordInput("");
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Password reset failed");
+    }
+  };
+
   const handleCreateDepartment = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
@@ -316,7 +371,23 @@ export default function AccessControlPage() {
               </div>
 
               <div className="flex flex-wrap gap-2">
-                {user && isGlobalController(user) && (
+                {user && ["ADMIN", "CEO", "CXO"].includes(user.systemRole) && (
+                  <button
+                    onClick={async () => {
+                      const res = await fetch("/api/v1/jobs/run", { method: "POST" });
+                      const out = await res.json();
+                      if (!res.ok) return toast.error(out.error || "Sweep failed");
+                      toast.success(
+                        `Sweep done: ${out.approvalRemindersSent} reminders, ${out.approvalsEscalated} escalated, ${out.contractsFlaggedExpiring} contracts, ${out.temporaryRolesExpired} expired roles`
+                      );
+                      await loadData();
+                    }}
+                    className="flex items-center gap-2 rounded-xl border border-indigo-200 bg-indigo-50/50 px-3.5 py-2.5 text-sm font-semibold text-indigo-700 hover:bg-indigo-100 dark:border-indigo-900/50 dark:bg-indigo-950/40 dark:text-indigo-300"
+                  >
+                    Run Automation Sweep
+                  </button>
+                )}
+                {user && (user.systemRole === "ADMIN" || user.systemRole === "CEO") && (
                   <button
                     onClick={() => setDeptModalOpen(true)}
                     className="flex items-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-sm font-semibold text-gray-800 hover:bg-gray-50 dark:border-gray-800 dark:bg-gray-900 dark:text-white dark:hover:bg-gray-800"
@@ -676,13 +747,42 @@ export default function AccessControlPage() {
                                     <Pencil size={13} />
                                   </button>
                                   {user && canManageEmployee(user, emp) && (
-                                    <button
-                                      onClick={() => handleOffboard(emp)}
-                                      className="rounded-lg border border-red-100 p-1.5 text-red-500 hover:bg-red-50 dark:border-red-900/40 dark:hover:bg-red-950/40"
-                                      title="Offboard Employee"
-                                    >
-                                      <Trash2 size={13} />
-                                    </button>
+                                    <>
+                                      {isGlobalController(user) && (
+                                        <button
+                                          onClick={() => {
+                                            setResetTarget(emp);
+                                            setResetPasswordInput("");
+                                          }}
+                                          className="rounded-lg border border-indigo-100 p-1.5 text-indigo-600 hover:bg-indigo-50 dark:border-indigo-900/40 dark:text-indigo-400 dark:hover:bg-indigo-950/40"
+                                          title="Reset Password"
+                                        >
+                                          <KeyRound size={13} />
+                                        </button>
+                                      )}
+                                      <button
+                                        onClick={() => handleToggleSuspend(emp)}
+                                        className={`rounded-lg border p-1.5 ${
+                                          emp.status === "SUSPENDED"
+                                            ? "border-emerald-200 text-emerald-600 hover:bg-emerald-50 dark:border-emerald-900/40 dark:text-emerald-400"
+                                            : "border-amber-200 text-amber-600 hover:bg-amber-50 dark:border-amber-900/40 dark:text-amber-400"
+                                        }`}
+                                        title={emp.status === "SUSPENDED" ? "Reactivate Employee" : "Suspend Employee"}
+                                      >
+                                        {emp.status === "SUSPENDED" ? (
+                                          <CheckCircle2 size={13} />
+                                        ) : (
+                                          <Ban size={13} />
+                                        )}
+                                      </button>
+                                      <button
+                                        onClick={() => handleOffboard(emp)}
+                                        className="rounded-lg border border-red-100 p-1.5 text-red-500 hover:bg-red-50 dark:border-red-900/40 dark:hover:bg-red-950/40"
+                                        title="Offboard Employee"
+                                      >
+                                        <Trash2 size={13} />
+                                      </button>
+                                    </>
                                   )}
                                 </div>
                               ) : (
@@ -714,6 +814,11 @@ export default function AccessControlPage() {
                           <span className="rounded-md bg-gray-100 px-2 py-0.5 text-[10px] font-bold text-gray-700 dark:bg-gray-800 dark:text-gray-300">
                             {dept.code} · {dept.costCenter}
                           </span>
+                          {dept.active === false && (
+                            <span className="ml-1.5 rounded bg-rose-100 px-1.5 py-0.5 text-[10px] font-bold text-rose-700 dark:bg-rose-950/50 dark:text-rose-300">
+                              INACTIVE
+                            </span>
+                          )}
                           <h3 className="mt-2 text-base font-bold text-gray-900 dark:text-white">
                             {dept.name}
                           </h3>
@@ -750,6 +855,36 @@ export default function AccessControlPage() {
                             {dept.projectCount}
                           </span>
                         </div>
+                        {user && user.systemRole === "ADMIN" && (
+                          <div className="pt-2 text-right">
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                const nextActive = dept.active === false;
+                                const res = await fetch(`/api/departments/${dept.code}`, {
+                                  method: "PATCH",
+                                  headers: { "Content-Type": "application/json" },
+                                  body: JSON.stringify({ active: nextActive }),
+                                });
+                                const out = await res.json();
+                                if (!res.ok) return toast.error(out.message || "Update failed");
+                                toast.success(
+                                  nextActive
+                                    ? `${dept.code} reactivated`
+                                    : `${dept.code} deactivated`
+                                );
+                                await loadData();
+                              }}
+                              className={`rounded-lg border px-2.5 py-1 text-[11px] font-bold ${
+                                dept.active === false
+                                  ? "border-emerald-200 text-emerald-700 hover:bg-emerald-50 dark:border-emerald-900 dark:text-emerald-300"
+                                  : "border-rose-200 text-rose-600 hover:bg-rose-50 dark:border-rose-900 dark:text-rose-400"
+                              }`}
+                            >
+                              {dept.active === false ? "Reactivate Department" : "Deactivate Department"}
+                            </button>
+                          </div>
+                        )}
                       </div>
                     </div>
                   );
@@ -843,6 +978,55 @@ export default function AccessControlPage() {
               </div>
             )}
           </main>
+        )}
+
+        {/* Admin Password Reset Modal */}
+        {resetTarget && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-sm">
+            <div className="w-full max-w-sm rounded-2xl border border-gray-200 bg-white shadow-2xl dark:border-gray-800 dark:bg-gray-950">
+              <div className="flex items-center justify-between border-b border-gray-100 px-6 py-4 dark:border-gray-800">
+                <h2 className="flex items-center gap-2 text-sm font-bold text-gray-900 dark:text-white">
+                  <KeyRound size={15} className="text-indigo-600" />
+                  Reset Password — {resetTarget.name}
+                </h2>
+                <button
+                  onClick={() => setResetTarget(null)}
+                  className="rounded-lg p-1 text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-900"
+                >
+                  <X size={16} />
+                </button>
+              </div>
+              <form onSubmit={handleAdminResetPassword} className="space-y-3 px-6 py-5">
+                <p className="text-xs text-gray-500 dark:text-gray-400">
+                  Sets a new password for <span className="font-semibold">{resetTarget.email}</span> and revokes active sessions.
+                </p>
+                <input
+                  type="text"
+                  required
+                  minLength={8}
+                  placeholder="Minimum 8 characters..."
+                  value={resetPasswordInput}
+                  onChange={(e) => setResetPasswordInput(e.target.value)}
+                  className="w-full rounded-xl border border-gray-200 px-3 py-2 text-sm dark:border-gray-800 dark:bg-gray-900 dark:text-white"
+                />
+                <div className="flex justify-end gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setResetTarget(null)}
+                    className="rounded-xl px-4 py-2 text-xs text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-900"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    className="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white hover:bg-indigo-700"
+                  >
+                    Confirm Reset
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
         )}
 
         {/* Edit Employee Access Modal */}

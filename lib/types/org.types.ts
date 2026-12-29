@@ -111,6 +111,7 @@ export interface DepartmentRecord {
   cxoTitle: string;
   headUserId: string | null;
   costCenter: string;
+  active?: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -183,6 +184,8 @@ export interface UserRow {
   joinedDate: string;
   reportsToId: string | null;
   status: EmployeeStatus;
+  mfaEnabled?: boolean;
+  mfaSecret?: string | null;
   emailVerifiedAt: string | null;
   deletedAt: string | null;
   createdAt: string;

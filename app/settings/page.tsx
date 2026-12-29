@@ -194,7 +194,7 @@ export default function SettingsPage() {
                 </h2>
                 {!canManageOrgSettings && (
                   <span className="inline-flex items-center gap-1 rounded-full bg-gray-100 px-2.5 py-1 text-[10px] font-bold text-gray-500 dark:bg-gray-800">
-                    <Lock size={11} /> CEO / Admin Only
+                    <Lock size={11} /> System Admin Only
                   </span>
                 )}
               </div>
@@ -234,9 +234,9 @@ export default function SettingsPage() {
                       <Database size={14} /> Active Persistence Engine
                     </div>
                     <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                      Current: <span className="font-mono font-semibold">/data/*.json</span> (10
+                      Current: <span className="font-mono font-semibold">/data/&lt;domain&gt;/*.json</span> (70
                       relational tables). Oracle Free Tier DDL is ready in{" "}
-                      <span className="font-mono">oracle/schema.sql</span>.
+                      <span className="font-mono">oracle/schema.sql</span> (migration pending).
                     </p>
                   </div>
 

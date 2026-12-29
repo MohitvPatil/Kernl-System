@@ -32,6 +32,7 @@ export const registerSchema = z.object({
 export const loginSchema = z.object({
   email: z.string().email(),
   password: z.string().min(8),
+  mfaCode: z.string().optional(),
 });
 
 export const employeeCreateSchema = z.object({
@@ -74,7 +75,10 @@ export const departmentCreateSchema = z.object({
   costCenter: z.string().min(2).max(32),
 });
 
-export const departmentUpdateSchema = departmentCreateSchema.omit({ code: true }).partial();
+export const departmentUpdateSchema = departmentCreateSchema
+  .omit({ code: true })
+  .extend({ active: z.boolean().optional() })
+  .partial();
 
 export const projectSchema = z.object({
   title: z.string().min(2).max(120),

@@ -26,6 +26,7 @@ export interface ApprovalWorkflowStep {
   approverDepartment: string; // e.g., "REPORTING_MANAGER", "HR", "FINANCE", "LAW", "PROCUREMENT", "IT", "EXEC"
   minRole: SystemRole;
   monetaryThresholdInr?: number | null;
+  parallelGroup?: string | null;
 }
 
 export interface ApprovalWorkflowRecord {
